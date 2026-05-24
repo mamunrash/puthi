@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor — Puthi</title>
+<link rel="stylesheet" href="puthi-ui.css">
+<style>
+  html, body { height: 100%; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+
+  .editor-shell { flex: 1; display: flex; overflow: hidden; }
+
+  /* FOLIO STRIP */
+  .folio-strip { width: 64px; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; overflow: hidden; }
+  .fs-header { padding: 8px 6px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .fs-label { font-size: 9px; font-weight: 600; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.05em; }
+  .fs-add { width: 24px; height: 24px; border-radius: var(--r-sm); color: var(--text-muted); display: grid; place-items: center; }
+  .fs-add:hover { background: var(--surface-2); color: var(--text); }
+  .fs-add svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2.2; }
+  .fs-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+  .fs-item { aspect-ratio: 1; width: 100%; border-radius: var(--r-sm); border: 2px solid transparent; background: var(--surface-2); cursor: pointer; overflow: hidden; position: relative; transition: border-color var(--t) var(--ease); }
+  .fs-item:hover { border-color: var(--border-strong); }
+  .fs-item.active { border-color: var(--text); }
+  .fs-item canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .fs-item-num { position: absolute; top: 2px; left: 2px; font-size: 9px; font-weight: 600; color: white; background: rgba(0, 0, 0, 0.6); padding: 1px 4px; border-radius: 2px; line-height: 1; }
+  .fs-item-count { position: absolute; bottom: 2px; right: 2px; font-size: 9px; font-weight: 600; background: var(--text); color: var(--text-inverse); padding: 1px 4px; border-radius: var(--r-full); line-height: 1.3; min-width: 14px; text-align: center; }
+  .fs-empty { padding: var(--s-4) var(--s-2); text-align: center; font-size: 10px; color: var(--text-faint); line-height: 1.5; }
+
+  .main-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+  .canvas-area { flex: 1; display: flex; overflow: hidden; min-height: 0; }
+  .canvas-area.col { flex-direction: column; }
+  .canvas-wrap { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; min-height: 0; }
+
+  #toolDraw { color: #DC2626 !important; }
+  #toolDraw:hover { background: #FEF2F2; }
+  #toolDraw.active { background: #FEE2E2; }
+
+  .canvas-toolbar { height: 44px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 var(--s-3); gap: 6px; flex-shrink: 0; }
+  .ct-divider { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+  .ct-info { margin-left: auto; font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: var(--s-3); }
+  .zoom-display { font-size: 12px; font-weight: 500; color: var(--text); min-width: 44px; text-align: center; }
+
+  .canvas-scroll {
+    flex: 1; overflow: auto; background: #E4E4E7;
+    background-image: linear-gradient(45deg, #D4D4D8 25%, transparent 25%), linear-gradient(-45deg, #D4D4D8 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #D4D4D8 75%), linear-gradient(-45deg, transparent 75%, #D4D4D8 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, 10px 0;
+    display: flex; justify-content: center; align-items: flex-start; padding: var(--s-4);
+  }
+  #canvas { display: block; box-shadow: var(--shadow-lg); border-radius: 2px; }
+  #canvas.tool-draw { cursor: crosshair; }
+  #canvas.tool-select { cursor: default; }
+
+  .canvas-empty { margin: auto; text-align: center; color: var(--text-muted); background: var(--surface); padding: var(--s-12) var(--s-8); border-radius: var(--r-md); border: 1px solid var(--border); max-width: 480px; }
+  .canvas-empty svg { width: 48px; height: 48px; stroke: var(--text-faint); fill: none; stroke-width: 1.2; margin: 0 auto var(--s-3); display: block; }
+  .canvas-empty .ce-title { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+  .canvas-empty .ce-text { font-size: 13px; margin-bottom: var(--s-4); }
+
+  .ann-panel { background: var(--surface); display: flex; flex-direction: column; overflow: hidden; flex-shrink: 0; }
+  .ann-panel.right { width: 340px; border-left: 1px solid var(--border); }
+  .ann-panel.bottom { height: 320px; border-top: 1px solid var(--border); }
+  .ann-header { height: 44px; padding: 0 var(--s-4); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: var(--s-3); flex-shrink: 0; }
+  .ann-id { font-family: var(--font-mono); font-size: 12px; color: var(--text); font-weight: 600; }
+  .ann-status { font-size: 11px; color: var(--text-muted); }
+  .ann-body { flex: 1; overflow-y: auto; padding: var(--s-4); }
+  .ann-empty { padding: var(--s-8) var(--s-4); text-align: center; color: var(--text-muted); }
+  .ann-empty svg { width: 32px; height: 32px; stroke: var(--text-faint); fill: none; stroke-width: 1.3; margin: 0 auto var(--s-3); display: block; }
+
+  .crop-preview { background: #18181B; border-radius: var(--r); overflow: hidden; min-height: 60px; display: flex; align-items: center; justify-content: center; margin-bottom: var(--s-4); }
+  .crop-preview canvas { max-width: 100%; height: auto; display: block; }
+
+  /* Multi-tag pill picker */
+  .tag-multi { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tag-pick {
+    padding: 4px 10px;
+    border-radius: var(--r-full);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    background: var(--surface-2);
+    color: var(--text-muted);
+    border: 1.5px solid transparent;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all var(--t) var(--ease);
+  }
+  .tag-pick:hover { background: var(--surface-3); }
+  .tag-pick .pp-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .tag-pick.active { background: var(--surface); color: var(--text); font-weight: 600; }
+  .tag-pick-hint { font-size: 11px; color: var(--text-faint); margin-top: 6px; }
+
+  /* Segmented */
+  .segmented { display: flex; background: var(--surface-2); padding: 2px; border-radius: var(--r); }
+  .segmented button { flex: 1; padding: 5px 8px; font-size: 12px; font-weight: 500; border-radius: var(--r-sm); color: var(--text-muted); transition: all var(--t) var(--ease); }
+  .segmented button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+
+  .coords-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .coord-cell { background: var(--surface-2); padding: 6px 8px; border-radius: var(--r-sm); text-align: center; }
+  .coord-key { font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.04em; }
+  .coord-val { font-family: var(--font-mono); font-size: 11px; color: var(--text); font-weight: 500; }
+
+  .ann-actions { padding: var(--s-3) var(--s-4); border-top: 1px solid var(--border); display: flex; gap: var(--s-2); flex-shrink: 0; }
+
+  /* Project breadcrumb */
+  .proj-bar { height: 40px; background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 var(--s-4); display: flex; align-items: center; gap: var(--s-3); flex-shrink: 0; font-size: 12px; }
+  .proj-bar .proj-name { font-weight: 600; color: var(--text); }
+  .proj-bar .folio-name { color: var(--text-muted); }
+  .proj-bar .sep { color: var(--text-faint); }
+
+  /* Highlighter tag popover (opens when red pen is clicked) */
+  .hl-pop { position: absolute; top: calc(100% + 6px); left: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-lg); padding: var(--s-3); width: 240px; z-index: 200; display: none; }
+  .hl-pop.open { display: block; }
+  .hl-pop-title { font-size: 11px; font-weight: 600; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .hl-pop-hint { font-size: 11px; color: var(--text-muted); margin-top: 6px; line-height: 1.5; }
+  .hl-pop-list { display: flex; flex-wrap: wrap; gap: 5px; }
+
+  /* Floating transcription panel */
+  .float-panel {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    width: min(720px, calc(100vw - 40px));
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow-xl);
+    z-index: 150;
+    display: flex;
+    flex-direction: column;
+    max-height: 65vh;
+    transition: transform var(--t) var(--ease), opacity var(--t) var(--ease);
+  }
+  .float-panel.collapsed .fp-body, .float-panel.collapsed .fp-actions { display: none; }
+  .float-panel.collapsed { max-height: 44px; }
+  .float-panel.hidden { transform: translateX(-50%) translateY(120%); opacity: 0; pointer-events: none; }
+  .fp-header { height: 44px; padding: 0 var(--s-3) 0 var(--s-4); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: var(--s-3); flex-shrink: 0; cursor: pointer; user-select: none; }
+  .fp-header .ann-id { font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
+  .fp-tags-inline { display: flex; gap: 4px; flex-wrap: wrap; }
+  .fp-collapse-btn { margin-left: auto; width: 28px; height: 28px; border-radius: var(--r); display: grid; place-items: center; color: var(--text-muted); }
+  .fp-collapse-btn:hover { background: var(--surface-2); color: var(--text); }
+  .fp-collapse-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; transition: transform var(--t) var(--ease); }
+  .float-panel.collapsed .fp-collapse-btn svg { transform: rotate(180deg); }
+  .fp-body { flex: 1; overflow-y: auto; padding: var(--s-4); }
+  .fp-actions { padding: var(--s-3) var(--s-4); border-top: 1px solid var(--border); display: flex; gap: var(--s-2); flex-shrink: 0; }
+  .fp-show-btn { display: none; }
+</style>
+</head>
+<body>
+
+<div id="nav-slot"></div>
+
+<div class="editor-shell" id="editorShell">
+
+  <aside class="folio-strip" id="folioStrip">
+    <div class="fs-header">
+      <span class="fs-label">Folios</span>
+      <button class="fs-add" id="addFolio" title="Add folio">
+        <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </div>
+    <div class="fs-list" id="folioList"></div>
+  </aside>
+
+  <input type="file" id="folioFileInput" accept="image/*" multiple style="display:none">
+
+  <div class="main-area">
+    <div class="proj-bar" id="projBar">
+      <span class="proj-name" id="projName">No project</span>
+      <span class="sep">/</span>
+      <span class="folio-name" id="folioName">No folio</span>
+      <div class="spacer"></div>
+      <a href="data.html" class="btn btn-ghost btn-xs">
+        <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/></svg>
+        Data Panel
+      </a>
+      <a href="settings.html" class="btn btn-ghost btn-xs">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/></svg>
+        Settings
+      </a>
+    </div>
+
+    <div class="canvas-area" id="canvasArea">
+      <div class="canvas-wrap">
+        <div class="canvas-toolbar">
+          <button class="icon-btn active" id="toolSelect" title="Select (V)">
+            <svg viewBox="0 0 24 24"><path d="M5 3l14 9-7 1-4 7z" fill="currentColor" stroke="none"/></svg>
+          </button>
+          <div style="position:relative;">
+            <button class="icon-btn" id="toolDraw" title="Draw region (D)" style="color:#DC2626;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 4l6 6-9 9H5v-6z" fill="currentColor" fill-opacity="0.25"/>
+                <rect x="11.5" y="2" width="8.5" height="6" rx="1.2" transform="rotate(45 15.75 5)" fill="currentColor" fill-opacity="0.9" stroke="none"/>
+                <path d="M5 19h6"/>
+                <path d="M3 21l2-2"/>
+              </svg>
+            </button>
+            <div class="hl-pop" id="hlPop">
+              <div class="hl-pop-title">Tags for new region</div>
+              <div class="hl-pop-list" id="hlPopList"></div>
+              <div class="hl-pop-hint">Region color follows the first tag. Extra tags appear as dots in the corner.</div>
+            </div>
+          </div>
+          <div class="ct-divider"></div>
+          <button class="icon-btn" id="zoomOut" title="Zoom out">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          </button>
+          <span class="zoom-display" id="zoomLbl">100%</span>
+          <button class="icon-btn" id="zoomIn" title="Zoom in">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/><line x1="11" y1="8" x2="11" y2="14"/></svg>
+          </button>
+          <button class="icon-btn" id="zoomFit" title="Fit to screen (F)">
+            <svg viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </button>
+          <div class="ct-divider"></div>
+          <button class="icon-btn active" id="toggleBoxes" title="Show bounding boxes">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          </button>
+          <button class="icon-btn active" id="toggleLabels" title="Show region labels">
+            <svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+          </button>
+          <button class="icon-btn" id="toggleOverlay" title="Show transcription overlay">
+            <svg viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+          </button>
+          <button class="icon-btn" id="togglePanel" title="Show / hide transcription panel">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="15" x2="21" y2="15"/></svg>
+          </button>
+          <button class="icon-btn active" id="layoutRight" title="Panel right" style="display:none">
+          </button>
+          <button class="icon-btn" id="layoutBottom" title="Panel bottom" style="display:none">
+          </button>
+          <div class="ct-info">
+            <span><b id="regionCount" style="color:var(--text)">0</b> regions</span>
+          </div>
+        </div>
+
+        <div class="canvas-scroll" id="canvasScroll">
+          <canvas id="canvas" class="tool-select" style="display:none"></canvas>
+          <div class="canvas-empty" id="canvasEmpty">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+            <div class="ce-title" id="emptyTitle">No folio loaded</div>
+            <div class="ce-text" id="emptyText">Add a folio to start annotating, or open a project first.</div>
+            <button class="btn btn-primary btn-sm" id="emptyAdd">
+              <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Add folio
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="float-panel hidden" id="annPanel">
+        <div class="fp-header" id="fpHeader">
+          <span class="ann-id" id="annId">—</span>
+          <span class="ann-status text-faint text-xs" id="annStatus"></span>
+          <span class="fp-tags-inline" id="fpTagsInline"></span>
+          <button class="fp-collapse-btn" id="fpCollapse" title="Collapse / expand">
+            <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <button class="fp-collapse-btn" id="fpClose" title="Hide panel" style="margin-left:0;">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="fp-body" id="annBody"></div>
+        <div class="fp-actions" id="annActions" style="display:none">
+          <button class="btn btn-primary btn-sm" style="flex:1" id="saveRegion">Save</button>
+          <button class="btn btn-secondary btn-sm" id="exportRegion" title="Export crop + JSON">
+            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>
+          <button class="btn btn-danger btn-sm" id="deleteRegion" title="Delete region">
+            <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+          </button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+</div>
+
+<script src="puthi-core.js"></script>
+<script>
+Puthi.mountNav('editor.html');
+
+const state = {
+  project: null, folios: [], activeFolio: null,
+  image: null, imageUrl: null,
+  regions: [], selectedRegion: null,
+  tool: 'select', zoom: 1,
+  showBoxes: true, showLabels: true, showOverlay: false,
+  drawing: false, dragStart: null, dragEnd: null,
+  layout: 'right',
+  tags: [], terms: { region_types: [], scripts: [], confidence: [] },
+  display: { highlighterOpacity: 0.18, highlighterRadius: 8 },
+  pendingTags: ['normal'],
+  panelCollapsed: false
+};
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+function escapeHtml(s) { return (s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+
+async function init() {
+  state.tags = await Puthi.getTags();
+  state.terms = await Puthi.getTerms();
+  state.display = await Puthi.getDisplay();
+  state.showOverlay = state.display.overlayTextByDefault;
+  state.showLabels = state.display.showLabelsByDefault;
+  state.layout = state.display.panelLayout || 'right';
+
+  // Reflect toggles in UI
+  document.getElementById('toggleOverlay').classList.toggle('active', state.showOverlay);
+  document.getElementById('toggleLabels').classList.toggle('active', state.showLabels);
+  renderHlPopList();
+
+  const proj = await Puthi.getActiveProject();
+  if (!proj) { showNoProject(); return; }
+  state.project = proj;
+  state.folios = await Puthi.listFolios(proj.id);
+  document.getElementById('projName').textContent = proj.name;
+
+  const activeFolioId = await Puthi.getSetting('activeFolioId');
+  state.activeFolio = state.folios.find(f => f.id === activeFolioId) || state.folios[0] || null;
+
+  renderFolioStrip();
+  if (state.activeFolio) await loadFolio(state.activeFolio);
+  else showEmpty('No folios in this project', 'Add folios to begin annotating.');
+}
+
+function showNoProject() {
+  document.getElementById('canvasEmpty').innerHTML = `
+    <svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+    <div class="ce-title">No active project</div>
+    <div class="ce-text">Create or open a project to begin annotating.</div>
+    <a class="btn btn-primary btn-sm" href="projects.html?new=1">New project</a>
+    <a class="btn btn-secondary btn-sm" href="projects.html" style="margin-left:8px">Browse projects</a>
+  `;
+  document.getElementById('folioStrip').style.display = 'none';
+  document.getElementById('projName').textContent = 'No project';
+  document.getElementById('folioName').textContent = '—';
+}
+
+function showEmpty(title, text) {
+  document.getElementById('canvas').style.display = 'none';
+  document.getElementById('canvasEmpty').style.display = 'block';
+  document.getElementById('emptyTitle').textContent = title;
+  document.getElementById('emptyText').textContent = text;
+}
+
+function renderFolioStrip() {
+  const list = document.getElementById('folioList');
+  if (!state.folios.length) { list.innerHTML = '<div class="fs-empty">No folios yet</div>'; return; }
+  list.innerHTML = state.folios.map((f, i) => `
+    <div class="fs-item${f.id === state.activeFolio?.id ? ' active' : ''}" data-id="${f.id}">
+      ${f.imageBlob ? '<canvas width="56" height="56"></canvas>' : ''}
+      <span class="fs-item-num">${i + 1}</span>
+      ${(f.regions?.length || 0) > 0 ? `<span class="fs-item-count">${f.regions.length}</span>` : ''}
+    </div>`).join('');
+  list.querySelectorAll('.fs-item').forEach(el => {
+    el.addEventListener('click', async () => {
+      const f = state.folios.find(x => x.id === el.dataset.id);
+      if (f) await loadFolio(f);
+    });
+  });
+  state.folios.forEach(f => {
+    if (!f.imageBlob) return;
+    const c = list.querySelector(`[data-id="${f.id}"] canvas`);
+    if (!c) return;
+    const img = new Image();
+    img.onload = () => {
+      const ctx2 = c.getContext('2d');
+      const ratio = Math.max(56 / img.naturalWidth, 56 / img.naturalHeight);
+      ctx2.drawImage(img, (56 - img.naturalWidth * ratio) / 2, (56 - img.naturalHeight * ratio) / 2, img.naturalWidth * ratio, img.naturalHeight * ratio);
+    };
+    img.src = URL.createObjectURL(f.imageBlob);
+  });
+}
+
+async function loadFolio(folio) {
+  state.activeFolio = folio;
+  state.regions = (folio.regions || []).map(r => Puthi.normalizeRegion({ ...r }));
+  state.selectedRegion = null;
+  await Puthi.setSetting('activeFolioId', folio.id);
+  document.getElementById('folioName').textContent = folio.name || 'Folio';
+  renderFolioStrip();
+  clearForm();
+  if (!folio.imageBlob) { state.image = null; showEmpty('Folio has no image', 'Re-import to add an image.'); return; }
+  if (state.imageUrl) URL.revokeObjectURL(state.imageUrl);
+  state.imageUrl = URL.createObjectURL(folio.imageBlob);
+  const img = new Image();
+  img.onload = () => {
+    state.image = img;
+    document.getElementById('canvas').style.display = 'block';
+    document.getElementById('canvasEmpty').style.display = 'none';
+    fitZoom();
+    render();
+  };
+  img.onerror = () => showEmpty('Image failed to load', 'The folio image may be corrupted.');
+  img.src = state.imageUrl;
+}
+
+function fitZoom() {
+  if (!state.image) return;
+  const scroll = document.getElementById('canvasScroll');
+  const w = scroll.clientWidth - 32;
+  const h = scroll.clientHeight - 32;
+  state.zoom = Math.min(w / state.image.naturalWidth, h / state.image.naturalHeight, 1);
+  applyZoom();
+}
+function doZoom(factor) { state.zoom = Math.min(Math.max(state.zoom * factor, 0.05), 8); applyZoom(); }
+function applyZoom() {
+  if (!state.image) return;
+  canvas.width = Math.round(state.image.naturalWidth * state.zoom);
+  canvas.height = Math.round(state.image.naturalHeight * state.zoom);
+  canvas.style.width = canvas.width + 'px';
+  canvas.style.height = canvas.height + 'px';
+  document.getElementById('zoomLbl').textContent = Math.round(state.zoom * 100) + '%';
+  render();
+}
+
+/* ── RENDER ─ Transparent radius-8 highlighter, multi-tag dots ────────── */
+function render() {
+  if (!state.image) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(state.image, 0, 0, canvas.width, canvas.height);
+  document.getElementById('regionCount').textContent = state.regions.length;
+
+  const radius = state.display.highlighterRadius != null ? state.display.highlighterRadius : 4;
+  const opacity = state.display.highlighterOpacity != null ? state.display.highlighterOpacity : 0.18;
+  // Bounding box color always follows the region's primary tag.
+  const customOutline = state.display.highlighterOutlineColor;
+  const outlineWidth = state.display.highlighterOutlineWidth || 1.5;
+
+  if (state.showBoxes) {
+    state.regions.forEach(r => {
+      Puthi.normalizeRegion(r);
+      const x = r.x * canvas.width;
+      const y = r.y * canvas.height;
+      const w = r.w * canvas.width;
+      const h = r.h * canvas.height;
+      const sel = r === state.selectedRegion;
+
+      const colors = Puthi.regionAllColors(r, state.tags);
+      const tagPrimary = colors[0] || '#71717A';
+      const fillColor = tagPrimary;
+      const strokeColor = customOutline || tagPrimary;
+
+      // Filled rounded rect
+      Puthi.roundRect(ctx, x, y, w, h, radius);
+      ctx.fillStyle = Puthi.hexToRgba(fillColor, opacity);
+      ctx.fill();
+
+      // Stroke
+      ctx.lineWidth = sel ? Math.max(outlineWidth + 1, 2) : outlineWidth;
+      ctx.strokeStyle = sel ? strokeColor : Puthi.hexToRgba(strokeColor, 0.85);
+      Puthi.roundRect(ctx, x, y, w, h, radius);
+      ctx.stroke();
+
+      // Multi-tag dots in top-right corner
+      if (colors.length > 1) {
+        const dotR = Math.max(3, Math.min(5, 4 / state.zoom));
+        const gap = dotR * 2 + 3;
+        const startX = x + w - 6 - dotR;
+        const dotY = y + 6 + dotR;
+        colors.slice(1).forEach((c, i) => {
+          ctx.beginPath();
+          ctx.arc(startX - i * gap, dotY, dotR, 0, Math.PI * 2);
+          ctx.fillStyle = c;
+          ctx.fill();
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+          ctx.stroke();
+        });
+      }
+
+      // Label
+      if (state.showLabels) {
+        const fs = Math.max(9, Math.min(11, 10 / state.zoom));
+        ctx.font = `600 ${fs}px ui-monospace, SFMono-Regular, monospace`;
+        const idShort = r.id.replace('reg_', 'R').slice(0, 8);
+        const lbl = idShort + (r.tags.length > 1 ? ` · +${r.tags.length - 1}` : '');
+        const tw = ctx.measureText(lbl).width;
+        const padX = 6, padY = 3;
+        const lblH = fs + padY * 2;
+        let lx = x;
+        let ly = y - lblH - 2;
+        if (ly < 0) ly = y + 2;
+        Puthi.roundRect(ctx, lx, ly, tw + padX * 2, lblH, 4);
+        ctx.fillStyle = strokeColor;
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(lbl, lx + padX, ly + fs + padY - 1);
+      }
+
+      // Overlay transcription
+      if (state.showOverlay && r.text) {
+        const fs2 = Math.max(8, Math.min(13, 11 / state.zoom));
+        ctx.font = `${fs2}px Georgia, serif`;
+        const stripH = Math.min(fs2 + 8, h - 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.fillRect(x + 1, y + h - stripH - 1, w - 2, stripH);
+        ctx.fillStyle = '#18181B';
+        let txt = r.text;
+        while (txt.length > 1 && ctx.measureText(txt).width > w - 10) txt = txt.slice(0, -1);
+        if (txt.length < r.text.length) txt = txt.slice(0, -1) + '…';
+        ctx.fillText(txt, x + 5, y + h - 4);
+      }
+    });
+  }
+
+  if (state.drawing && state.dragStart && state.dragEnd) {
+    const rx = Math.min(state.dragStart.x, state.dragEnd.x);
+    const ry = Math.min(state.dragStart.y, state.dragEnd.y);
+    const rw = Math.abs(state.dragEnd.x - state.dragStart.x);
+    const rh = Math.abs(state.dragEnd.y - state.dragStart.y);
+    ctx.strokeStyle = '#18181B';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    Puthi.roundRect(ctx, rx, ry, rw, rh, radius);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(24, 24, 27, 0.05)';
+    Puthi.roundRect(ctx, rx, ry, rw, rh, radius);
+    ctx.fill();
+    ctx.setLineDash([]);
+  }
+}
+
+function canvasCoords(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+canvas.addEventListener('mousedown', (e) => {
+  if (!state.image) return;
+  const p = canvasCoords(e);
+  if (state.tool === 'draw') {
+    state.drawing = true;
+    state.dragStart = p; state.dragEnd = p;
+    return;
+  }
+  let hit = null;
+  for (let i = state.regions.length - 1; i >= 0; i--) {
+    const r = state.regions[i];
+    const rx = r.x * canvas.width, ry = r.y * canvas.height;
+    const rw = r.w * canvas.width, rh = r.h * canvas.height;
+    if (p.x >= rx && p.x <= rx + rw && p.y >= ry && p.y <= ry + rh) { hit = r; break; }
+  }
+  state.selectedRegion = hit;
+  if (hit) showForm(hit); else clearForm();
+  render();
+});
+canvas.addEventListener('mousemove', (e) => { if (!state.drawing) return; state.dragEnd = canvasCoords(e); render(); });
+canvas.addEventListener('mouseup', (e) => {
+  if (!state.drawing) return;
+  state.drawing = false;
+  const p = canvasCoords(e);
+  const nx = Math.min(state.dragStart.x, p.x) / canvas.width;
+  const ny = Math.min(state.dragStart.y, p.y) / canvas.height;
+  const nw = Math.abs(p.x - state.dragStart.x) / canvas.width;
+  const nh = Math.abs(p.y - state.dragStart.y) / canvas.height;
+  state.dragStart = null; state.dragEnd = null;
+  if (nw < 0.005 || nh < 0.003) { render(); return; }
+  const firstTypeKey = state.terms.region_types[0]?.key || 'line';
+  const firstConfKey = state.terms.confidence[0]?.key || 'high';
+  const newRegion = Puthi.normalizeRegion({
+    id: 'reg_' + Date.now().toString(36).slice(-5),
+    x: +nx.toFixed(4), y: +ny.toFixed(4), w: +nw.toFixed(4), h: +nh.toFixed(4),
+    text: '', note: '',
+    type: firstTypeKey,
+    tags: state.pendingTags.length ? state.pendingTags.slice() : ['normal'],
+    conf: firstConfKey,
+    saved: false
+  });
+  state.regions.push(newRegion);
+  state.selectedRegion = newRegion;
+  if (state.display.autoSwitchToSelect !== false) setTool('select');
+  showForm(newRegion);
+  render();
+  setTimeout(() => document.getElementById('fText')?.focus(), 50);
+});
+canvas.addEventListener('mouseleave', () => { if (state.drawing) { state.drawing = false; state.dragStart = null; state.dragEnd = null; render(); } });
+
+/* ── FORM ─ Multi-tag pills ───────────────────────────────────────────── */
+function showForm(region) {
+  Puthi.normalizeRegion(region);
+  document.getElementById('annId').textContent = region.id;
+  document.getElementById('annStatus').textContent = region.saved ? 'Saved' : 'Unsaved';
+  document.getElementById('annActions').style.display = 'flex';
+
+  // Inline tag preview in panel header
+  document.getElementById('fpTagsInline').innerHTML = region.tags.map(t => {
+    const color = (state.tags.find(x => x.key === t) || {}).color || '#71717A';
+    return `<span class="tag-color" style="background:${Puthi.hexToRgba(color, 0.15)};border-color:${color};color:${color};">${escapeHtml(t)}</span>`;
+  }).join('');
+
+  showFloatPanel();
+
+  const tagPills = state.tags.map(t => {
+    const active = region.tags.includes(t.key);
+    const style = active ? `style="background:${Puthi.hexToRgba(t.color, 0.15)};border-color:${t.color};color:${t.color};"` : '';
+    return `<span class="tag-pick${active ? ' active' : ''}" data-tag="${escapeHtml(t.key)}" ${style}>
+      <span class="pp-dot" style="background:${t.color}"></span>${escapeHtml(t.label)}
+    </span>`;
+  }).join('');
+
+  const typeOptions = state.terms.region_types.map(t => `<option value="${escapeHtml(t.key)}" ${region.type === t.key ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('');
+  const confButtons = state.terms.confidence.map(c => `<button class="${region.conf === c.key ? 'active' : ''}" data-conf="${escapeHtml(c.key)}">${escapeHtml(c.label)}</button>`).join('');
+
+  document.getElementById('annBody').innerHTML = `
+    <div class="field">
+      <label class="label">Crop preview</label>
+      <div class="crop-preview" id="cropPreview"><span class="text-faint text-sm">Loading…</span></div>
+    </div>
+    <div class="field">
+      <label class="label">Transcription</label>
+      <textarea id="fText" rows="3" placeholder="Original text…" style="font-family:Georgia,serif;font-size:14px;line-height:1.5">${escapeHtml(region.text)}</textarea>
+    </div>
+    <div class="field">
+      <label class="label">Note / translation <span class="label-hint">optional</span></label>
+      <textarea id="fNote" rows="2" placeholder="Editorial note or translation…">${escapeHtml(region.note)}</textarea>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label class="label">Type</label>
+        <select id="fType">${typeOptions}</select>
+      </div>
+      <div class="field">
+        <label class="label">Confidence</label>
+        <div class="segmented" id="confSeg">${confButtons}</div>
+      </div>
+    </div>
+    <div class="field">
+      <label class="label">Tags <span class="label-hint">click to toggle — multiple allowed</span></label>
+      <div class="tag-multi" id="tagPills">${tagPills}</div>
+      <div class="tag-pick-hint">Region color uses the first selected tag. Extra tags appear as dots in the corner.</div>
+    </div>
+    <div class="field">
+      <label class="label">Coordinates <span class="label-hint">normalized 0–1</span></label>
+      <div class="coords-grid">
+        <div class="coord-cell"><div class="coord-key">x</div><div class="coord-val">${region.x}</div></div>
+        <div class="coord-cell"><div class="coord-key">y</div><div class="coord-val">${region.y}</div></div>
+        <div class="coord-cell"><div class="coord-key">w</div><div class="coord-val">${region.w}</div></div>
+        <div class="coord-cell"><div class="coord-key">h</div><div class="coord-val">${region.h}</div></div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('fText').addEventListener('input', e => { region.text = e.target.value; });
+  document.getElementById('fNote').addEventListener('input', e => { region.note = e.target.value; });
+  document.getElementById('fType').addEventListener('change', e => { region.type = e.target.value; });
+  document.getElementById('confSeg').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    document.querySelectorAll('#confSeg button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    region.conf = btn.dataset.conf;
+  });
+  document.getElementById('tagPills').addEventListener('click', (e) => {
+    const pill = e.target.closest('.tag-pick');
+    if (!pill) return;
+    const key = pill.dataset.tag;
+    Puthi.normalizeRegion(region);
+    const idx = region.tags.indexOf(key);
+    if (idx >= 0) {
+      if (region.tags.length === 1) { Puthi.toast('A region needs at least one tag'); return; }
+      region.tags.splice(idx, 1);
+    } else {
+      region.tags.push(key);
+    }
+    // Re-render pills inline (preserves state without flicker)
+    showForm(region);
+    render();
+  });
+  renderCropPreview(region);
+}
+
+function clearForm() {
+  state.selectedRegion = null;
+  document.getElementById('annId').textContent = '—';
+  document.getElementById('annStatus').textContent = '';
+  document.getElementById('annActions').style.display = 'none';
+  document.getElementById('fpTagsInline').innerHTML = '';
+  hideFloatPanel();
+}
+
+function showFloatPanel() {
+  const p = document.getElementById('annPanel');
+  p.classList.remove('hidden');
+  p.classList.toggle('collapsed', state.panelCollapsed);
+  document.getElementById('togglePanel')?.classList.add('active');
+}
+function hideFloatPanel() {
+  document.getElementById('annPanel').classList.add('hidden');
+  document.getElementById('togglePanel')?.classList.remove('active');
+}
+
+function renderCropPreview(region) {
+  const box = document.getElementById('cropPreview');
+  if (!box || !state.image) return;
+  box.innerHTML = '';
+  const c = document.createElement('canvas');
+  const sx = region.x * state.image.naturalWidth;
+  const sy = region.y * state.image.naturalHeight;
+  const sw = region.w * state.image.naturalWidth;
+  const sh = region.h * state.image.naturalHeight;
+  const maxW = 300, maxH = 120;
+  const scale = Math.min(maxW / sw, maxH / sh, 2);
+  c.width = Math.max(1, Math.round(sw * scale));
+  c.height = Math.max(1, Math.round(sh * scale));
+  c.getContext('2d').drawImage(state.image, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  c.style.maxWidth = '100%';
+  box.appendChild(c);
+}
+
+/* ── HIGHLIGHTER TAG POPOVER ──────────────────────────────────────── */
+function renderHlPopList() {
+  const list = document.getElementById('hlPopList');
+  if (!list) return;
+  list.innerHTML = state.tags.map(t => {
+    const active = state.pendingTags.includes(t.key);
+    const style = active ? `style="background:${Puthi.hexToRgba(t.color, 0.15)};border-color:${t.color};color:${t.color};"` : '';
+    return `<span class="tag-pick${active ? ' active' : ''}" data-tag="${escapeHtml(t.key)}" ${style}>
+      <span class="pp-dot" style="background:${t.color}"></span>${escapeHtml(t.label)}
+    </span>`;
+  }).join('');
+  list.querySelectorAll('.tag-pick').forEach(pill => {
+    pill.addEventListener('click', () => {
+      const key = pill.dataset.tag;
+      const idx = state.pendingTags.indexOf(key);
+      if (idx >= 0) {
+        if (state.pendingTags.length === 1) { Puthi.toast('At least one tag is required'); return; }
+        state.pendingTags.splice(idx, 1);
+      } else {
+        state.pendingTags.push(key);
+      }
+      renderHlPopList();
+    });
+  });
+}
+
+function setTool(tool) {
+  state.tool = tool;
+  canvas.className = 'tool-' + tool;
+  document.getElementById('toolSelect').classList.toggle('active', tool === 'select');
+  document.getElementById('toolDraw').classList.toggle('active', tool === 'draw');
+  if (tool !== 'draw') document.getElementById('hlPop').classList.remove('open');
+}
+
+async function saveCurrentFolio() {
+  if (!state.activeFolio) return;
+  state.activeFolio.regions = state.regions;
+  await Puthi.saveFolio(state.activeFolio);
+}
+
+async function saveRegion() {
+  if (!state.selectedRegion) return;
+  state.selectedRegion.saved = true;
+  document.getElementById('annStatus').textContent = 'Saved';
+  await saveCurrentFolio();
+  Puthi.toast('Region saved', { type: 'success' });
+  renderFolioStrip();
+  render();
+}
+
+async function deleteRegion() {
+  if (!state.selectedRegion) return;
+  if (!confirm('Delete this region?')) return;
+  state.regions = state.regions.filter(r => r !== state.selectedRegion);
+  clearForm();
+  await saveCurrentFolio();
+  Puthi.toast('Region deleted');
+  renderFolioStrip();
+  render();
+}
+
+async function exportRegion() {
+  if (!state.selectedRegion || !state.image) return;
+  const r = state.selectedRegion;
+  const sx = r.x * state.image.naturalWidth, sy = r.y * state.image.naturalHeight;
+  const sw = r.w * state.image.naturalWidth, sh = r.h * state.image.naturalHeight;
+  const c = document.createElement('canvas');
+  c.width = Math.round(sw); c.height = Math.round(sh);
+  c.getContext('2d').drawImage(state.image, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  c.toBlob(blob => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = r.id + '_crop.png';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }, 'image/png');
+  const meta = { ...r, pixel_coords: { x: Math.round(sx), y: Math.round(sy), w: Math.round(sw), h: Math.round(sh) }, exported_at: new Date().toISOString() };
+  setTimeout(() => {
+    const a = document.createElement('a');
+    a.href = 'data:application/json,' + encodeURIComponent(JSON.stringify(meta, null, 2));
+    a.download = r.id + '_meta.json';
+    a.click();
+  }, 400);
+  Puthi.toast('Exported crop + metadata', { type: 'success' });
+}
+
+const folioFileInput = document.getElementById('folioFileInput');
+document.getElementById('addFolio').addEventListener('click', () => folioFileInput.click());
+document.getElementById('emptyAdd').addEventListener('click', () => folioFileInput.click());
+folioFileInput.addEventListener('change', async (e) => {
+  if (!state.project) { Puthi.toast('Open a project first', { type: 'error' }); return; }
+  const files = Array.from(e.target.files);
+  if (!files.length) return;
+  const created = await Puthi.addFolios(state.project.id, files);
+  Puthi.toast(`Added ${created.length} folio${created.length === 1 ? '' : 's'}`, { type: 'success' });
+  state.folios = await Puthi.listFolios(state.project.id);
+  if (!state.activeFolio && created[0]) await loadFolio(created[0]);
+  else renderFolioStrip();
+  e.target.value = '';
+});
+
+document.getElementById('toolSelect').addEventListener('click', () => setTool('select'));
+document.getElementById('zoomIn').addEventListener('click', () => doZoom(1.25));
+document.getElementById('zoomOut').addEventListener('click', () => doZoom(0.8));
+document.getElementById('zoomFit').addEventListener('click', fitZoom);
+document.getElementById('toggleBoxes').addEventListener('click', (e) => { state.showBoxes = !state.showBoxes; e.currentTarget.classList.toggle('active', state.showBoxes); render(); });
+document.getElementById('toggleLabels').addEventListener('click', (e) => { state.showLabels = !state.showLabels; e.currentTarget.classList.toggle('active', state.showLabels); render(); });
+document.getElementById('toggleOverlay').addEventListener('click', (e) => { state.showOverlay = !state.showOverlay; e.currentTarget.classList.toggle('active', state.showOverlay); render(); });
+document.getElementById('layoutRight').addEventListener('click', () => setLayout('right'));
+document.getElementById('layoutBottom').addEventListener('click', () => setLayout('bottom'));
+
+function setLayout(l) { /* floating panel — no static layout */ }
+
+/* Highlighter button: toggles draw tool AND opens the tag popover */
+document.getElementById('toolDraw').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const pop = document.getElementById('hlPop');
+  if (state.tool === 'draw') {
+    // Already in draw mode — toggle popover
+    pop.classList.toggle('open');
+  } else {
+    setTool('draw');
+    renderHlPopList();
+    pop.classList.add('open');
+  }
+});
+document.getElementById('hlPop').addEventListener('click', (e) => e.stopPropagation());
+document.addEventListener('click', () => {
+  document.getElementById('hlPop')?.classList.remove('open');
+});
+
+/* Floating panel controls */
+document.getElementById('fpHeader').addEventListener('click', (e) => {
+  if (e.target.closest('.fp-collapse-btn')) return;
+  state.panelCollapsed = !state.panelCollapsed;
+  document.getElementById('annPanel').classList.toggle('collapsed', state.panelCollapsed);
+});
+document.getElementById('fpCollapse').addEventListener('click', (e) => {
+  e.stopPropagation();
+  state.panelCollapsed = !state.panelCollapsed;
+  document.getElementById('annPanel').classList.toggle('collapsed', state.panelCollapsed);
+});
+document.getElementById('fpClose').addEventListener('click', (e) => {
+  e.stopPropagation();
+  hideFloatPanel();
+});
+document.getElementById('togglePanel').addEventListener('click', () => {
+  const panel = document.getElementById('annPanel');
+  if (panel.classList.contains('hidden')) {
+    if (state.selectedRegion) showFloatPanel();
+    else Puthi.toast('Select a region first');
+  } else {
+    hideFloatPanel();
+  }
+});
+
+document.getElementById('saveRegion').addEventListener('click', saveRegion);
+document.getElementById('deleteRegion').addEventListener('click', deleteRegion);
+document.getElementById('exportRegion').addEventListener('click', exportRegion);
+
+document.addEventListener('keydown', (e) => {
+  const inField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
+  if (e.metaKey || e.ctrlKey) {
+    if (e.key === 's' && state.selectedRegion) { e.preventDefault(); saveRegion(); }
+    return;
+  }
+  if (inField) return;
+  if (e.key === 'v' || e.key === 'V') setTool('select');
+  if (e.key === 'd' || e.key === 'D') setTool('draw');
+  if (e.key === '+' || e.key === '=') doZoom(1.25);
+  if (e.key === '-') doZoom(0.8);
+  if (e.key === 'f' || e.key === 'F') fitZoom();
+  if (e.key === 'Delete' && state.selectedRegion) deleteRegion();
+});
+
+window.addEventListener('resize', () => { if (state.image) applyZoom(); });
+
+Puthi.on('project:active', init);
+Puthi.on('setting:changed', async () => { state.tags = await Puthi.getTags(); state.terms = await Puthi.getTerms(); state.display = await Puthi.getDisplay(); renderHlPopList(); render(); });
+Puthi.on('folio:saved', async () => {
+  if (state.project) { state.folios = await Puthi.listFolios(state.project.id); renderFolioStrip(); }
+});
+
+init();
+</script>
+</body>
+</html>

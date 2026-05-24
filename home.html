@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puthi — Manuscript Annotation Platform</title>
+<link rel="stylesheet" href="puthi-ui.css">
+<style>
+  .hero {
+    padding: var(--s-12) 0 var(--s-10);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s-10);
+    align-items: center;
+  }
+  @media (max-width: 900px) { .hero { grid-template-columns: 1fr; gap: var(--s-6); } }
+
+  .hero-content { display: flex; flex-direction: column; }
+  .hero-eyebrow { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text-muted); padding: 4px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-full); margin-bottom: var(--s-5); width: max-content; }
+  .hero-eyebrow .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+  .hero h1 { font-size: 44px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; color: var(--text); margin-bottom: var(--s-4); }
+  .hero h1 .accent { font-family: var(--font-serif); font-style: italic; font-weight: 400; }
+  .hero p { font-size: 16px; color: var(--text-muted); margin-bottom: var(--s-6); line-height: 1.6; max-width: 520px; }
+  .hero-actions { display: flex; gap: var(--s-3); flex-wrap: wrap; }
+
+  .hero-visual {
+    aspect-ratio: 4/3;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--s-4);
+  }
+  .hero-visual object,
+  .hero-visual img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .quick-start { padding: var(--s-8) 0; border-top: 1px solid var(--border); }
+  .qs-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-4); }
+  @media (max-width: 768px) { .qs-grid { grid-template-columns: 1fr; } }
+  .qs-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s-5); cursor: pointer; transition: all var(--t) var(--ease); text-align: left; display: flex; flex-direction: column; gap: var(--s-3); }
+  .qs-card:hover { border-color: var(--text); box-shadow: var(--shadow-md); transform: translateY(-1px); }
+  .qs-icon { width: 36px; height: 36px; border-radius: var(--r); background: var(--surface-2); display: grid; place-items: center; color: var(--text); }
+  .qs-icon svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+  .qs-title { font-size: 15px; font-weight: 600; color: var(--text); }
+  .qs-desc { font-size: 13px; color: var(--text-muted); line-height: 1.55; }
+
+  .recent { padding: var(--s-8) 0 var(--s-12); border-top: 1px solid var(--border); }
+  .recent-list { display: flex; flex-direction: column; gap: var(--s-2); }
+  .recent-item { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-3) var(--s-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); transition: all var(--t) var(--ease); cursor: pointer; }
+  .recent-item:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
+  .recent-thumb { width: 56px; height: 40px; background: var(--surface-2); border-radius: var(--r-sm); border: 1px solid var(--border); flex-shrink: 0; overflow: hidden; }
+  .recent-thumb canvas { width: 100%; height: 100%; object-fit: cover; }
+  .recent-info { flex: 1; min-width: 0; }
+  .recent-name { font-size: 14px; font-weight: 500; color: var(--text); }
+  .recent-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .recent-stats { display: flex; gap: var(--s-4); flex-shrink: 0; }
+  .recent-stat { text-align: right; }
+  .recent-stat-num { font-size: 14px; font-weight: 600; color: var(--text); }
+  .recent-stat-label { font-size: 11px; color: var(--text-faint); }
+</style>
+</head>
+<body>
+
+<div id="nav-slot"></div>
+
+<main>
+  <div class="container">
+
+    <section class="hero">
+      <div class="hero-content">
+        <span class="hero-eyebrow" style="padding:4px 12px 4px 6px; gap:8px;">
+          <img src="logo.svg" alt="" style="width:20px; height:20px;">
+          Puthi · No account required
+        </span>
+        <h1>
+          Annotate <span class="accent">middle-age manuscripts</span> with precision and care.
+        </h1>
+        <p>
+          Mark regions, transcribe text, and tag philological features.
+          Your data stays in your browser — fast, private, and exportable.
+        </p>
+        <div class="hero-actions">
+          <a href="editor.html" class="btn btn-primary btn-lg">
+            Start annotating
+            <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </a>
+          <a href="projects.html" class="btn btn-secondary btn-lg">Browse projects</a>
+        </div>
+      </div>
+      <div class="hero-visual">
+        <img src="hero.svg" alt="Manuscript illustration">
+      </div>
+    </section>
+
+    <section class="quick-start">
+      <div class="eyebrow">Quick start</div>
+      <h2 class="section-title mb-4" style="font-size:18px">Pick how to begin</h2>
+      <div class="qs-grid">
+        <a href="projects.html?new=1" class="qs-card">
+          <div class="qs-icon">
+            <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </div>
+          <div>
+            <div class="qs-title">New project</div>
+            <div class="qs-desc">Create a manuscript project, add metadata, then upload folios.</div>
+          </div>
+        </a>
+        <a href="editor.html" class="qs-card">
+          <div class="qs-icon">
+            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </div>
+          <div>
+            <div class="qs-title">Quick annotate</div>
+            <div class="qs-desc">Drop an image directly into the editor without setting up a project first.</div>
+          </div>
+        </a>
+        <a href="projects.html?import=1" class="qs-card">
+          <div class="qs-icon">
+            <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          </div>
+          <div>
+            <div class="qs-title">Import project</div>
+            <div class="qs-desc">Restore a previously exported project file (.puthi.json).</div>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <section class="recent">
+      <div class="spread mb-4">
+        <div>
+          <div class="eyebrow">Recent</div>
+          <h2 class="section-title" style="font-size:18px;margin-bottom:0">Continue your work</h2>
+        </div>
+        <a href="projects.html" class="btn btn-ghost btn-sm">
+          View all
+          <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+        </a>
+      </div>
+      <div class="recent-list" id="recentList"></div>
+    </section>
+
+  </div>
+</main>
+
+<div id="footer-slot"></div>
+
+<script src="puthi-core.js"></script>
+<script>
+Puthi.mountNav('home.html');
+Puthi.mountFooter();
+
+function escapeHtml(s) { return (s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+
+async function renderRecent() {
+  const projects = await Puthi.listProjects();
+  const list = document.getElementById('recentList');
+  if (!projects.length) {
+    list.innerHTML = `
+      <div class="empty" style="background:var(--surface);border:1px dashed var(--border);border-radius:var(--r-md)">
+        <div class="empty-icon">
+          <svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <div class="empty-title">No projects yet</div>
+        <div class="empty-text">Create your first manuscript project to get started.</div>
+        <a href="projects.html?new=1" class="btn btn-primary btn-sm">
+          <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          New project
+        </a>
+      </div>
+    `;
+    return;
+  }
+  // enrich
+  for (const p of projects) {
+    const folios = await Puthi.listFolios(p.id);
+    p.folioCount = folios.length;
+    p.regionCount = folios.reduce((sum, f) => sum + (f.regions?.length || 0), 0);
+    p.firstFolio = folios[0];
+  }
+  list.innerHTML = projects.slice(0, 5).map(p => `
+    <div class="recent-item" data-id="${p.id}">
+      <div class="recent-thumb" id="thumb-${p.id}"><canvas width="56" height="40"></canvas></div>
+      <div class="recent-info">
+        <div class="recent-name">${escapeHtml(p.name || 'Untitled')}</div>
+        <div class="recent-meta">${[p.script, p.date, p.repo].filter(Boolean).map(escapeHtml).join(' · ') || 'No metadata'}</div>
+      </div>
+      <div class="recent-stats">
+        <div class="recent-stat"><div class="recent-stat-num">${p.folioCount}</div><div class="recent-stat-label">folios</div></div>
+        <div class="recent-stat"><div class="recent-stat-num">${p.regionCount}</div><div class="recent-stat-label">regions</div></div>
+        <div class="recent-stat"><div class="recent-stat-num">${Puthi.formatDate(p.updated)}</div><div class="recent-stat-label">updated</div></div>
+      </div>
+    </div>
+  `).join('');
+  list.querySelectorAll('.recent-item').forEach(el => {
+    el.addEventListener('click', async () => {
+      await Puthi.setActiveProject(el.dataset.id);
+      location.href = 'editor.html';
+    });
+  });
+  for (const p of projects.slice(0, 5)) {
+    if (!p.firstFolio?.imageBlob) continue;
+    const canvas = document.querySelector('#thumb-' + p.id + ' canvas');
+    if (!canvas) continue;
+    const img = new Image();
+    img.onload = () => {
+      const ctx = canvas.getContext('2d');
+      const ratio = Math.max(56 / img.naturalWidth, 40 / img.naturalHeight);
+      const w = img.naturalWidth * ratio, h = img.naturalHeight * ratio;
+      ctx.drawImage(img, (56 - w) / 2, (40 - h) / 2, w, h);
+    };
+    img.src = URL.createObjectURL(p.firstFolio.imageBlob);
+  }
+}
+
+renderRecent();
+Puthi.on('project:saved', renderRecent);
+Puthi.on('project:deleted', renderRecent);
+</script>
+</body>
+</html>

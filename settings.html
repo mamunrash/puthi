@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings — Puthi</title>
+<link rel="stylesheet" href="puthi-ui.css">
+<style>
+  .settings-layout { display: grid; grid-template-columns: 220px 1fr; gap: var(--s-6); align-items: start; }
+  @media (max-width: 800px) { .settings-layout { grid-template-columns: 1fr; } }
+
+  .side-nav { position: sticky; top: calc(var(--nav-h) + var(--s-4)); display: flex; flex-direction: column; gap: 2px; }
+  .side-nav a { padding: 8px 12px; border-radius: var(--r); font-size: 13px; color: var(--text-muted); cursor: pointer; }
+  .side-nav a:hover { background: var(--surface-2); color: var(--text); }
+  .side-nav a.active { background: var(--surface-2); color: var(--text); font-weight: 600; }
+
+  .section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); margin-bottom: var(--s-5); overflow: hidden; }
+  .section-head { padding: var(--s-4) var(--s-5); border-bottom: 1px solid var(--border); display: flex; align-items: flex-end; gap: var(--s-3); }
+  .section-head h2 { font-size: 15px; font-weight: 600; }
+  .section-head p { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .section-head-actions { margin-left: auto; display: flex; gap: var(--s-2); }
+  .section-body { padding: var(--s-5); }
+
+  /* Tag editor rows */
+  .tag-row { display: grid; grid-template-columns: 80px 44px 1fr 1fr 28px; gap: var(--s-3); align-items: center; padding: 10px; border: 1px solid var(--border); border-radius: var(--r); margin-bottom: 6px; background: var(--surface); }
+  .tag-row.dragging { opacity: 0.5; border-style: dashed; }
+  .tag-preview { font-size: 11px; padding: 3px 8px; border-radius: var(--r-full); font-weight: 500; text-align: center; border: 1px solid; }
+  .tag-row input { height: 32px; font-size: 12px; }
+  .tag-row input[type="color"] { padding: 1px; width: 44px; }
+  .tag-row .delete-btn { width: 28px; height: 28px; border-radius: var(--r); display: grid; place-items: center; color: var(--text-faint); }
+  .tag-row .delete-btn:hover { color: var(--danger); background: #FEF2F2; }
+  .tag-row .delete-btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+  .tag-row-header { font-size: 10px; font-weight: 600; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.04em; padding: 0 10px 6px; display: grid; grid-template-columns: 80px 44px 1fr 1fr 28px; gap: var(--s-3); }
+
+  /* Term editor rows */
+  .term-row { display: grid; grid-template-columns: 1fr 1fr 28px; gap: var(--s-3); align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r); margin-bottom: 6px; background: var(--surface); }
+  .term-row input { height: 30px; font-size: 12px; }
+
+  /* Toggle */
+  .setting-row { display: flex; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--border); gap: var(--s-3); }
+  .setting-row:last-child { border-bottom: none; }
+  .setting-info { flex: 1; }
+  .setting-label { font-size: 13px; font-weight: 500; color: var(--text); }
+  .setting-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .toggle { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider { position: absolute; inset: 0; background: var(--surface-3); border-radius: 10px; cursor: pointer; transition: 0.2s; }
+  .toggle-slider:before { content: ''; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: 0.2s; }
+  .toggle input:checked + .toggle-slider { background: var(--text); }
+  .toggle input:checked + .toggle-slider:before { transform: translateX(16px); }
+
+  /* Drag handle */
+  .drag-handle { color: var(--text-faint); cursor: grab; user-select: none; line-height: 1; padding: 0 4px; }
+  .drag-handle:active { cursor: grabbing; }
+
+  /* Sliders */
+  .range-row { display: grid; grid-template-columns: 1fr 60px; gap: var(--s-3); align-items: center; }
+  input[type="range"] { width: 100%; }
+  .range-value { font-family: var(--font-mono); font-size: 12px; color: var(--text); text-align: right; }
+</style>
+</head>
+<body>
+
+<div id="nav-slot"></div>
+
+<main>
+  <div class="container">
+
+    <div class="page-header">
+      <h1 class="page-title">Settings</h1>
+      <p class="page-subtitle">Configure tags, terms, and display preferences.</p>
+    </div>
+
+    <div class="settings-layout">
+      <nav class="side-nav">
+        <a href="#tags" class="active">Tags</a>
+        <a href="#region-types">Region types</a>
+        <a href="#scripts">Scripts</a>
+        <a href="#confidence">Confidence levels</a>
+        <a href="#display">Display</a>
+        <a href="#data">Data</a>
+      </nav>
+
+      <div>
+
+        <!-- TAGS -->
+        <section class="section" id="tags">
+          <div class="section-head">
+            <div>
+              <h2>Tags</h2>
+              <p>Philological tags shown in the editor. Customize colors, labels, and order.</p>
+            </div>
+            <div class="section-head-actions">
+              <button class="btn btn-ghost btn-sm" id="resetTags">Reset</button>
+              <button class="btn btn-secondary btn-sm" id="addTag">+ Add tag</button>
+            </div>
+          </div>
+          <div class="section-body">
+            <div class="tag-row-header">
+              <div>Preview</div>
+              <div>Color</div>
+              <div>Key</div>
+              <div>Description</div>
+              <div></div>
+            </div>
+            <div id="tagsList"></div>
+            <div style="margin-top:var(--s-3); display:flex; gap:var(--s-2); justify-content:flex-end;">
+              <button class="btn btn-primary btn-sm" id="saveTags">Save changes</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- REGION TYPES -->
+        <section class="section" id="region-types">
+          <div class="section-head">
+            <div>
+              <h2>Region types</h2>
+              <p>Categories shown in the region type dropdown.</p>
+            </div>
+            <div class="section-head-actions">
+              <button class="btn btn-secondary btn-sm" id="addRegionType">+ Add type</button>
+            </div>
+          </div>
+          <div class="section-body">
+            <div id="regionTypesList"></div>
+            <div style="margin-top:var(--s-3); display:flex; gap:var(--s-2); justify-content:flex-end;">
+              <button class="btn btn-primary btn-sm" data-save-terms>Save changes</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCRIPTS -->
+        <section class="section" id="scripts">
+          <div class="section-head">
+            <div>
+              <h2>Scripts</h2>
+              <p>Language and script options for each region.</p>
+            </div>
+            <div class="section-head-actions">
+              <button class="btn btn-secondary btn-sm" id="addScript">+ Add script</button>
+            </div>
+          </div>
+          <div class="section-body">
+            <div id="scriptsList"></div>
+            <div style="margin-top:var(--s-3); display:flex; gap:var(--s-2); justify-content:flex-end;">
+              <button class="btn btn-primary btn-sm" data-save-terms>Save changes</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- CONFIDENCE -->
+        <section class="section" id="confidence">
+          <div class="section-head">
+            <div>
+              <h2>Confidence levels</h2>
+              <p>Labels used to indicate transcription confidence.</p>
+            </div>
+            <div class="section-head-actions">
+              <button class="btn btn-secondary btn-sm" id="addConfidence">+ Add level</button>
+            </div>
+          </div>
+          <div class="section-body">
+            <div id="confidenceList"></div>
+            <div style="margin-top:var(--s-3); display:flex; gap:var(--s-2); justify-content:flex-end;">
+              <button class="btn btn-primary btn-sm" data-save-terms>Save changes</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- DISPLAY -->
+        <section class="section" id="display">
+          <div class="section-head">
+            <div>
+              <h2>Display preferences</h2>
+              <p>Defaults for the editor canvas.</p>
+            </div>
+          </div>
+          <div class="section-body">
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-label">Show overlay text by default</div>
+                <div class="setting-desc">Display the transcription inside each bounding box on the canvas.</div>
+              </div>
+              <label class="toggle"><input type="checkbox" id="dispOverlay"><span class="toggle-slider"></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-label">Show region labels by default</div>
+                <div class="setting-desc">Tag chips and region IDs above each box.</div>
+              </div>
+              <label class="toggle"><input type="checkbox" id="dispLabels"><span class="toggle-slider"></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-label">Auto-switch to Select after drawing</div>
+                <div class="setting-desc">Return to the Select tool automatically once you finish drawing a region.</div>
+              </div>
+              <label class="toggle"><input type="checkbox" id="dispAutoSelect"><span class="toggle-slider"></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info"><div class="setting-label">Highlighter fill source</div><div class="setting-desc">Use the active tag's color for the region fill, or pick a fixed color below.</div></div>
+              <select id="dispUseTagColor" style="width:160px;">
+                <option value="tag">Use tag color</option>
+                <option value="custom">Use custom color</option>
+              </select>
+            </div>
+            <div class="setting-row" id="rowFillColor">
+              <div class="setting-info"><div class="setting-label">Fill color</div><div class="setting-desc">Color used to fill region rectangles when "custom" is selected.</div></div>
+              <input type="color" id="dispFillColor" style="width:60px;">
+            </div>
+            <div class="setting-row">
+              <div class="setting-info"><div class="setting-label">Fill transparency</div><div class="setting-desc">Opacity of the colored region fill on the canvas.</div></div>
+              <div style="width:200px;">
+                <div class="range-row">
+                  <input type="range" id="dispOpacity" min="0" max="80" step="5">
+                  <div class="range-value" id="dispOpacityVal">18%</div>
+                </div>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info"><div class="setting-label">Outline color</div><div class="setting-desc">Color of the region border. Leave matching the fill for a clean look.</div></div>
+              <div class="row-tight" style="gap:8px;">
+                <select id="dispOutlineSource" style="width:120px;">
+                  <option value="match">Match fill</option>
+                  <option value="custom">Custom</option>
+                </select>
+                <input type="color" id="dispOutlineColor" style="width:44px;">
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info"><div class="setting-label">Outline width</div><div class="setting-desc">Stroke thickness of the bounding box border.</div></div>
+              <div style="width:200px;">
+                <div class="range-row">
+                  <input type="range" id="dispOutlineWidth" min="0.5" max="4" step="0.5">
+                  <div class="range-value" id="dispOutlineWidthVal">1.5 px</div>
+                </div>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info"><div class="setting-label">Corner radius</div><div class="setting-desc">Rounded corner size of region rectangles (Figma-style).</div></div>
+              <div style="width:200px;">
+                <div class="range-row">
+                  <input type="range" id="dispRadius" min="0" max="20" step="1">
+                  <div class="range-value" id="dispRadiusVal">4 px</div>
+                </div>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-label">Default panel layout</div>
+                <div class="setting-desc">Where the annotation panel starts when you open the editor.</div>
+              </div>
+              <select id="dispLayout" style="width:140px;"><option value="right">Right</option><option value="bottom">Bottom</option></select>
+            </div>
+            <div style="margin-top:var(--s-3); display:flex; gap:var(--s-2); justify-content:flex-end;">
+              <button class="btn btn-primary btn-sm" id="saveDisplay">Save changes</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- DATA -->
+        <section class="section" id="data">
+          <div class="section-head">
+            <div>
+              <h2>Data</h2>
+              <p>Manage local storage. All data lives in your browser only.</p>
+            </div>
+          </div>
+          <div class="section-body">
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-label">Storage usage</div>
+                <div class="setting-desc" id="storageInfo">Calculating…</div>
+              </div>
+            </div>
+            <div class="setting-row" style="border-bottom:none;">
+              <div class="setting-info">
+                <div class="setting-label">Clear all data</div>
+                <div class="setting-desc">Permanently delete all projects, folios, and settings.</div>
+              </div>
+              <button class="btn btn-danger btn-sm" id="clearAll">Clear everything</button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="footer-slot"></div>
+
+<script src="puthi-core.js"></script>
+<script>
+Puthi.mountNav('settings.html');
+Puthi.mountFooter();
+
+let tags = [];
+let terms = {};
+let display = {};
+
+function escapeHtml(s) { return (s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+function hexToRgba(hex, a) {
+  const m = hex.replace('#', '');
+  const r = parseInt(m.slice(0,2),16), g = parseInt(m.slice(2,4),16), b = parseInt(m.slice(4,6),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+/* ── TAG EDITOR ────────────────────────────────────────────────────── */
+function renderTags() {
+  const list = document.getElementById('tagsList');
+  list.innerHTML = tags.map((t, i) => `
+    <div class="tag-row" draggable="true" data-i="${i}">
+      <div class="tag-preview" style="background:${hexToRgba(t.color, 0.15)};border-color:${t.color};color:${t.color};">${escapeHtml(t.label || 'tag')}</div>
+      <input type="color" value="${t.color}" data-field="color" data-i="${i}">
+      <input type="text" value="${escapeHtml(t.key)}" placeholder="key" data-field="key" data-i="${i}">
+      <input type="text" value="${escapeHtml(t.description || '')}" placeholder="Description" data-field="description" data-i="${i}">
+      <button class="delete-btn" data-delete="${i}" title="Delete tag" aria-label="Delete">
+        <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  `).join('');
+
+  list.querySelectorAll('input').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const i = +inp.dataset.i;
+      const field = inp.dataset.field;
+      tags[i][field] = inp.value;
+      if (field === 'key') tags[i].label = inp.value.charAt(0).toUpperCase() + inp.value.slice(1);
+      renderTagPreview(i);
+    });
+  });
+  list.querySelectorAll('[data-delete]').forEach(b => {
+    b.addEventListener('click', () => {
+      if (tags.length <= 1) { Puthi.toast('At least one tag is required', { type: 'error' }); return; }
+      tags.splice(+b.dataset.delete, 1);
+      renderTags();
+    });
+  });
+
+  // Drag reorder
+  let dragIdx = null;
+  list.querySelectorAll('.tag-row').forEach(row => {
+    row.addEventListener('dragstart', e => { dragIdx = +row.dataset.i; row.classList.add('dragging'); });
+    row.addEventListener('dragend', e => { row.classList.remove('dragging'); });
+    row.addEventListener('dragover', e => e.preventDefault());
+    row.addEventListener('drop', e => {
+      e.preventDefault();
+      const targetIdx = +row.dataset.i;
+      if (dragIdx == null || dragIdx === targetIdx) return;
+      const item = tags.splice(dragIdx, 1)[0];
+      tags.splice(targetIdx, 0, item);
+      dragIdx = null;
+      renderTags();
+    });
+  });
+}
+function renderTagPreview(i) {
+  const t = tags[i];
+  const row = document.querySelector(`.tag-row[data-i="${i}"]`);
+  if (!row) return;
+  const prev = row.querySelector('.tag-preview');
+  prev.style.background = hexToRgba(t.color, 0.15);
+  prev.style.borderColor = t.color;
+  prev.style.color = t.color;
+  prev.textContent = t.label || 'tag';
+}
+
+document.getElementById('addTag').addEventListener('click', () => {
+  tags.push({ key: 'new_tag', label: 'New tag', description: '', color: '#71717A' });
+  renderTags();
+});
+document.getElementById('resetTags').addEventListener('click', () => {
+  if (!confirm('Reset all tags to defaults? Your custom tags will be lost.')) return;
+  tags = JSON.parse(JSON.stringify(Puthi.DEFAULT_TAGS));
+  renderTags();
+});
+document.getElementById('saveTags').addEventListener('click', async () => {
+  // Validate keys
+  const keys = tags.map(t => t.key);
+  if (keys.some(k => !k)) { Puthi.toast('All tags need a key', { type: 'error' }); return; }
+  if (new Set(keys).size !== keys.length) { Puthi.toast('Tag keys must be unique', { type: 'error' }); return; }
+  await Puthi.setTags(tags);
+  Puthi.toast('Tags saved', { type: 'success' });
+});
+
+/* ── TERMS EDITOR (region_types, scripts, confidence) ──────────────── */
+function renderTermList(category, listId) {
+  const list = document.getElementById(listId);
+  list.innerHTML = terms[category].map((t, i) => `
+    <div class="term-row" data-i="${i}">
+      <input type="text" value="${escapeHtml(t.key)}" placeholder="key" data-cat="${category}" data-i="${i}" data-field="key">
+      <input type="text" value="${escapeHtml(t.label)}" placeholder="Display label" data-cat="${category}" data-i="${i}" data-field="label">
+      <button class="delete-btn" data-cat="${category}" data-delete="${i}" title="Delete" aria-label="Delete">
+        <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  `).join('');
+  list.querySelectorAll('input').forEach(inp => {
+    inp.addEventListener('input', () => {
+      terms[inp.dataset.cat][+inp.dataset.i][inp.dataset.field] = inp.value;
+    });
+  });
+  list.querySelectorAll('[data-delete]').forEach(b => {
+    b.addEventListener('click', () => {
+      if (terms[b.dataset.cat].length <= 1) { Puthi.toast('At least one entry required', { type: 'error' }); return; }
+      terms[b.dataset.cat].splice(+b.dataset.delete, 1);
+      renderTermList(b.dataset.cat, listId);
+    });
+  });
+}
+
+document.getElementById('addRegionType').addEventListener('click', () => {
+  terms.region_types.push({ key: 'new_type', label: 'New type' });
+  renderTermList('region_types', 'regionTypesList');
+});
+document.getElementById('addScript').addEventListener('click', () => {
+  terms.scripts.push({ key: 'new_script', label: 'New script' });
+  renderTermList('scripts', 'scriptsList');
+});
+document.getElementById('addConfidence').addEventListener('click', () => {
+  terms.confidence.push({ key: 'new', label: 'New' });
+  renderTermList('confidence', 'confidenceList');
+});
+
+document.querySelectorAll('[data-save-terms]').forEach(b => {
+  b.addEventListener('click', async () => {
+    await Puthi.setTerms(terms);
+    Puthi.toast('Terms saved', { type: 'success' });
+  });
+});
+
+/* ── DISPLAY ───────────────────────────────────────────────────────── */
+function renderDisplay() {
+  document.getElementById('dispOverlay').checked = display.overlayTextByDefault;
+  document.getElementById('dispLabels').checked = display.showLabelsByDefault;
+  document.getElementById('dispAutoSelect').checked = display.autoSwitchToSelect;
+  document.getElementById('dispOpacity').value = Math.round(display.highlighterOpacity * 100);
+  document.getElementById('dispOpacityVal').textContent = Math.round(display.highlighterOpacity * 100) + '%';
+  document.getElementById('dispRadius').value = display.highlighterRadius;
+  document.getElementById('dispRadiusVal').textContent = display.highlighterRadius + ' px';
+  document.getElementById('dispLayout').value = display.panelLayout;
+
+  document.getElementById('dispUseTagColor').value = display.highlighterUseTagColor !== false ? 'tag' : 'custom';
+  document.getElementById('dispFillColor').value = display.highlighterFillColor || '#D4A017';
+  document.getElementById('dispOutlineColor').value = display.highlighterOutlineColor || '#D4A017';
+  document.getElementById('dispOutlineWidth').value = display.highlighterOutlineWidth || 1.5;
+  document.getElementById('dispOutlineWidthVal').textContent = (display.highlighterOutlineWidth || 1.5) + ' px';
+
+  // Decide outline source: "match" if outline equals fill (or empty), else "custom"
+  const outlineMatchesFill = !display.highlighterOutlineColor || display.highlighterOutlineColor === display.highlighterFillColor;
+  document.getElementById('dispOutlineSource').value = outlineMatchesFill ? 'match' : 'custom';
+  toggleFillRow();
+  toggleOutlineColorVisibility();
+}
+function toggleFillRow() {
+  const useTag = document.getElementById('dispUseTagColor').value === 'tag';
+  document.getElementById('rowFillColor').style.opacity = useTag ? '0.5' : '1';
+  document.getElementById('dispFillColor').disabled = useTag;
+}
+function toggleOutlineColorVisibility() {
+  const src = document.getElementById('dispOutlineSource').value;
+  document.getElementById('dispOutlineColor').style.opacity = src === 'match' ? '0.4' : '1';
+  document.getElementById('dispOutlineColor').disabled = src === 'match';
+}
+document.getElementById('dispOpacity').addEventListener('input', e => {
+  document.getElementById('dispOpacityVal').textContent = e.target.value + '%';
+});
+document.getElementById('dispRadius').addEventListener('input', e => {
+  document.getElementById('dispRadiusVal').textContent = e.target.value + ' px';
+});
+document.getElementById('dispOutlineWidth').addEventListener('input', e => {
+  document.getElementById('dispOutlineWidthVal').textContent = e.target.value + ' px';
+});
+document.getElementById('dispUseTagColor').addEventListener('change', toggleFillRow);
+document.getElementById('dispOutlineSource').addEventListener('change', toggleOutlineColorVisibility);
+
+document.getElementById('saveDisplay').addEventListener('click', async () => {
+  display.overlayTextByDefault = document.getElementById('dispOverlay').checked;
+  display.showLabelsByDefault = document.getElementById('dispLabels').checked;
+  display.autoSwitchToSelect = document.getElementById('dispAutoSelect').checked;
+  display.highlighterOpacity = +document.getElementById('dispOpacity').value / 100;
+  display.highlighterRadius = +document.getElementById('dispRadius').value;
+  display.panelLayout = document.getElementById('dispLayout').value;
+
+  display.highlighterUseTagColor = document.getElementById('dispUseTagColor').value === 'tag';
+  display.highlighterFillColor = document.getElementById('dispFillColor').value;
+  const outlineSource = document.getElementById('dispOutlineSource').value;
+  display.highlighterOutlineColor = outlineSource === 'match' ? null : document.getElementById('dispOutlineColor').value;
+  display.highlighterOutlineWidth = +document.getElementById('dispOutlineWidth').value;
+
+  await Puthi.setDisplay(display);
+  Puthi.toast('Display preferences saved', { type: 'success' });
+});
+
+/* ── DATA ──────────────────────────────────────────────────────────── */
+async function refreshStorage() {
+  if (navigator.storage && navigator.storage.estimate) {
+    const e = await navigator.storage.estimate();
+    const used = (e.usage / 1024 / 1024).toFixed(2);
+    const quota = (e.quota / 1024 / 1024).toFixed(0);
+    document.getElementById('storageInfo').textContent = `${used} MB used of approximately ${quota} MB available`;
+  } else {
+    document.getElementById('storageInfo').textContent = 'Storage info unavailable in this browser';
+  }
+}
+document.getElementById('clearAll').addEventListener('click', async () => {
+  if (!confirm('Delete ALL projects, folios, and settings? This cannot be undone.')) return;
+  if (!confirm('Are you absolutely sure?')) return;
+  indexedDB.deleteDatabase('puthi-db');
+  Puthi.toast('All data cleared. Reloading…');
+  setTimeout(() => location.reload(), 1200);
+});
+
+/* ── INIT ──────────────────────────────────────────────────────────── */
+async function init() {
+  tags = JSON.parse(JSON.stringify(await Puthi.getTags()));
+  terms = JSON.parse(JSON.stringify(await Puthi.getTerms()));
+  display = await Puthi.getDisplay();
+  renderTags();
+  renderTermList('region_types', 'regionTypesList');
+  renderTermList('scripts', 'scriptsList');
+  renderTermList('confidence', 'confidenceList');
+  renderDisplay();
+  refreshStorage();
+}
+init();
+
+/* Side nav smooth scroll + active state */
+document.querySelectorAll('.side-nav a').forEach(a => {
+  a.addEventListener('click', (e) => {
+    e.preventDefault();
+    const target = document.querySelector(a.getAttribute('href'));
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.querySelectorAll('.side-nav a').forEach(x => x.classList.remove('active'));
+    a.classList.add('active');
+  });
+});
+</script>
+</body>
+</html>

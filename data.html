@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Panel — Puthi</title>
+<link rel="stylesheet" href="puthi-ui.css">
+<style>
+  /* Browser hierarchy: project → folio → regions */
+  .browser-layout {
+    display: grid;
+    grid-template-columns: 240px 240px 1fr;
+    gap: var(--s-4);
+    align-items: stretch;
+    min-height: 60vh;
+  }
+  @media (max-width: 1100px) { .browser-layout { grid-template-columns: 1fr; } }
+
+  .browser-col {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 400px;
+  }
+  .browser-col-header {
+    padding: var(--s-3) var(--s-4);
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .browser-col-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: var(--s-2);
+  }
+  .browser-item {
+    padding: var(--s-2) var(--s-3);
+    border-radius: var(--r);
+    cursor: pointer;
+    margin-bottom: 2px;
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    font-size: 13px;
+    transition: background var(--t) var(--ease);
+  }
+  .browser-item:hover { background: var(--surface-2); }
+  .browser-item.active { background: var(--surface-2); }
+  .browser-item.active::before { content: ''; width: 3px; height: 18px; background: var(--text); border-radius: var(--r-sm); margin-right: 2px; margin-left: -8px; }
+  .browser-item-info { flex: 1; min-width: 0; }
+  .browser-item-name { font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .browser-item-meta { font-size: 11px; color: var(--text-muted); }
+  .browser-item-count {
+    font-size: 11px;
+    color: var(--text-muted);
+    background: var(--surface-2);
+    padding: 1px 6px;
+    border-radius: var(--r-full);
+    border: 1px solid var(--border);
+  }
+  .browser-thumb { width: 32px; height: 24px; border-radius: var(--r-sm); background: var(--surface-2); overflow: hidden; flex-shrink: 0; border: 1px solid var(--border); }
+  .browser-thumb canvas { width: 100%; height: 100%; object-fit: cover; }
+
+  .regions-col { display: flex; flex-direction: column; min-height: 400px; }
+  .rc-toolbar { padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--border); display: flex; gap: var(--s-2); flex-wrap: wrap; align-items: center; }
+  .rc-toolbar .search { flex: 1; min-width: 180px; }
+  .rc-toolbar select { width: auto; min-width: 120px; height: 32px; font-size: 12px; }
+
+  /* Regions list */
+  .regions-list { flex: 1; overflow-y: auto; padding: var(--s-3) var(--s-4); }
+  .region-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    margin-bottom: var(--s-2);
+    cursor: pointer;
+    transition: all var(--t) var(--ease);
+  }
+  .region-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
+  .region-card.selected {
+    border-color: var(--text);
+    box-shadow: 0 0 0 2px rgba(24, 24, 27, 0.06);
+  }
+  .rc-body { padding: var(--s-3); display: flex; gap: var(--s-3); align-items: center; }
+  .rc-checkbox { flex-shrink: 0; }
+  .rc-thumb {
+    width: 80px; height: 50px;
+    background: #18181B;
+    border-radius: var(--r-sm);
+    overflow: hidden;
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .rc-thumb canvas { display: block; max-width: 100%; max-height: 50px; }
+  .rc-info { flex: 1; min-width: 0; }
+  .rc-meta-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+    flex-wrap: wrap;
+  }
+  .rc-id { font-family: var(--font-mono); font-size: 10px; color: var(--text-faint); font-weight: 500; }
+  .rc-text {
+    font-family: var(--font-serif);
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rc-text.empty { color: var(--text-faint); font-style: italic; }
+  .rc-actions { display: flex; gap: 4px; flex-shrink: 0; }
+
+  /* Selection bar */
+  .sel-bar {
+    background: var(--text);
+    color: var(--text-inverse);
+    border-radius: var(--r-md);
+    padding: 10px var(--s-4);
+    margin-top: var(--s-3);
+    display: none;
+    align-items: center;
+    gap: var(--s-3);
+    box-shadow: var(--shadow-lg);
+    flex-wrap: wrap;
+  }
+  .sel-bar.show { display: flex; }
+  .sel-bar-count { font-size: 13px; font-weight: 500; }
+  .sel-bar .btn { background: rgba(255, 255, 255, 0.12); color: var(--text-inverse); border: 1px solid rgba(255, 255, 255, 0.2); }
+  .sel-bar .btn:hover { background: rgba(255, 255, 255, 0.22); }
+  .sel-bar .btn-danger { background: rgba(220, 38, 38, 0.2); color: #FCA5A5; border-color: rgba(220, 38, 38, 0.3); }
+  .sel-bar .btn-danger:hover { background: rgba(220, 38, 38, 0.3); color: #FCA5A5; }
+
+  /* Detail drawer */
+  .drawer { position: fixed; right: 0; top: var(--nav-h); bottom: 0; width: 400px; max-width: 100vw; background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-xl); display: flex; flex-direction: column; transform: translateX(100%); transition: transform var(--t-slow) var(--ease); z-index: 90; }
+  .drawer.open { transform: translateX(0); }
+  .drawer-header { padding: var(--s-4) var(--s-5); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: var(--s-3); }
+  .drawer-body { flex: 1; overflow-y: auto; padding: var(--s-5); }
+  .drawer-crop { background: #18181B; border-radius: var(--r); overflow: hidden; min-height: 80px; display: flex; align-items: center; justify-content: center; margin-bottom: var(--s-4); }
+  .drawer-crop canvas { max-width: 100%; height: auto; display: block; }
+  .drawer-footer { padding: var(--s-3) var(--s-5); border-top: 1px solid var(--border); display: flex; gap: var(--s-2); }
+
+  .info-list { font-size: 13px; }
+  .info-row { display: flex; padding: 8px 0; border-bottom: 1px solid var(--border); gap: var(--s-3); }
+  .info-row:last-child { border-bottom: none; }
+  .info-key { color: var(--text-muted); width: 90px; flex-shrink: 0; }
+  .info-val { color: var(--text); flex: 1; word-break: break-word; }
+
+  /* Export menu */
+  .export-menu { position: absolute; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow-lg); padding: 4px; min-width: 220px; z-index: 600; display: none; }
+  .export-menu.open { display: block; }
+  .export-item {
+    padding: 8px 11px;
+    border-radius: var(--r-sm);
+    font-size: 13px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+  }
+  .export-item:hover { background: var(--surface-2); }
+  .export-item .ei-info { flex: 1; }
+  .export-item .ei-title { font-weight: 500; color: var(--text); }
+  .export-item .ei-sub { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+  .export-item svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; color: var(--text-muted); }
+</style>
+</head>
+<body>
+
+<div id="nav-slot"></div>
+
+<main>
+  <div class="container-wide">
+
+    <div class="page-header">
+      <div class="spread">
+        <div>
+          <h1 class="page-title">Data Panel</h1>
+          <p class="page-subtitle">Browse projects, folios, and regions. Export data in multiple formats.</p>
+        </div>
+        <div class="row-tight" style="position:relative;">
+          <button class="btn btn-secondary" id="exportAllBtn">
+            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Export view
+            <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="export-menu" id="exportAllMenu" style="right:0; top:calc(100% + 4px);"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="browser-layout">
+
+      <!-- COLUMN 1: PROJECTS -->
+      <div class="browser-col">
+        <div class="browser-col-header">
+          <span>Projects</span>
+          <span id="projectsCount" class="text-faint" style="font-weight:500; text-transform:none; letter-spacing:0;"></span>
+        </div>
+        <div class="browser-col-body" id="projectsList"></div>
+      </div>
+
+      <!-- COLUMN 2: FOLIOS -->
+      <div class="browser-col">
+        <div class="browser-col-header">
+          <span>Folios</span>
+          <span id="foliosCount" class="text-faint" style="font-weight:500; text-transform:none; letter-spacing:0;"></span>
+        </div>
+        <div class="browser-col-body" id="foliosList"></div>
+      </div>
+
+      <!-- COLUMN 3: REGIONS -->
+      <div class="browser-col regions-col">
+        <div class="rc-toolbar">
+          <div class="search">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" id="searchIn" placeholder="Search transcriptions…">
+          </div>
+          <select id="filterTag">
+            <option value="">All tags</option>
+          </select>
+          <select id="filterType">
+            <option value="">All types</option>
+          </select>
+          <select id="sortBy">
+            <option value="id">Sort: ID</option>
+            <option value="text">Sort: Transcription</option>
+            <option value="tag">Sort: Tag</option>
+            <option value="conf">Sort: Confidence</option>
+          </select>
+          <span class="text-sm text-muted" id="regionsCount"></span>
+        </div>
+        <div class="regions-list" id="regionsList"></div>
+      </div>
+
+    </div>
+
+    <div class="sel-bar" id="selBar">
+      <span class="sel-bar-count" id="selCount">0 selected</span>
+      <div class="spacer"></div>
+      <div style="position:relative;">
+        <button class="btn btn-sm" id="exportSelBtn">
+          Export selected
+          <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="export-menu" id="exportSelMenu" style="right:0; bottom:calc(100% + 4px);"></div>
+      </div>
+      <button class="btn btn-sm btn-danger" id="bulkDelete">Delete</button>
+      <button class="btn btn-sm" id="clearSel">Clear</button>
+    </div>
+
+  </div>
+</main>
+
+<div id="footer-slot"></div>
+
+<aside class="drawer" id="drawer">
+  <div class="drawer-header">
+    <div style="flex:1; min-width:0">
+      <div class="font-semibold" id="drId">—</div>
+      <div class="text-xs text-muted mt-1" id="drFolioName">—</div>
+    </div>
+    <button class="icon-btn" id="drClose"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>
+  <div class="drawer-body" id="drBody"></div>
+  <div class="drawer-footer">
+    <button class="btn btn-primary btn-sm" style="flex:1" id="drEdit">Edit in Editor</button>
+    <button class="btn btn-secondary btn-sm" id="drExport">
+      <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    </button>
+  </div>
+</aside>
+
+<script src="puthi-core.js"></script>
+<script>
+Puthi.mountNav('data.html');
+Puthi.mountFooter();
+
+const state = {
+  projects: [], project: null,
+  folios: [], folio: null,
+  regions: [], filtered: [],
+  selected: new Set(),
+  view: 'list',
+  sortKey: 'id', sortDir: 1,
+  search: '', tagFilter: '', typeFilter: '',
+  drawerId: null,
+  tags: [], terms: { region_types: [], scripts: [], confidence: [] }
+};
+
+function escapeHtml(s) { return (s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+function tagColor(key) { return (state.tags.find(t => t.key === key) || {}).color || '#71717A'; }
+
+/* ── INIT & PROJECT/FOLIO/REGION BROWSING ─────────────────────────────── */
+async function init() {
+  state.tags = await Puthi.getTags();
+  state.terms = await Puthi.getTerms();
+  state.projects = await Puthi.listProjects();
+
+  // Populate filter dropdowns
+  document.getElementById('filterTag').innerHTML = '<option value="">All tags</option>' +
+    state.tags.map(t => `<option value="${escapeHtml(t.key)}">${escapeHtml(t.label)}</option>`).join('');
+  document.getElementById('filterType').innerHTML = '<option value="">All types</option>' +
+    state.terms.region_types.map(t => `<option value="${escapeHtml(t.key)}">${escapeHtml(t.label)}</option>`).join('');
+
+  // Enrich projects with folio counts
+  for (const p of state.projects) {
+    const fl = await Puthi.listFolios(p.id);
+    p.folioCount = fl.length;
+    p.regionCount = fl.reduce((s, f) => s + (f.regions?.length || 0), 0);
+    p.firstFolio = fl[0];
+  }
+
+  renderProjects();
+
+  // Restore last-used selection
+  const activeId = await Puthi.getActiveProjectId();
+  const target = state.projects.find(p => p.id === activeId) || state.projects[0];
+  if (target) await selectProject(target.id);
+}
+
+function renderProjects() {
+  document.getElementById('projectsCount').textContent = state.projects.length;
+  const list = document.getElementById('projectsList');
+  if (!state.projects.length) {
+    list.innerHTML = `<div class="empty" style="padding:var(--s-6);">
+      <div class="empty-text">No projects yet.</div>
+      <a href="projects.html?new=1" class="btn btn-primary btn-sm">New project</a>
+    </div>`;
+    return;
+  }
+  list.innerHTML = state.projects.map(p => `
+    <div class="browser-item${state.project?.id === p.id ? ' active' : ''}" data-id="${p.id}">
+      <div class="browser-item-info">
+        <div class="browser-item-name">${escapeHtml(p.name || 'Untitled')}</div>
+        <div class="browser-item-meta">${p.folioCount} folio${p.folioCount === 1 ? '' : 's'} · ${p.regionCount} region${p.regionCount === 1 ? '' : 's'}</div>
+      </div>
+    </div>
+  `).join('');
+  list.querySelectorAll('.browser-item').forEach(el => {
+    el.addEventListener('click', () => selectProject(el.dataset.id));
+  });
+}
+
+async function selectProject(id) {
+  const p = state.projects.find(x => x.id === id);
+  if (!p) return;
+  state.project = p;
+  state.folios = await Puthi.listFolios(p.id);
+  state.folio = null;
+  state.regions = [];
+  state.selected.clear();
+  renderProjects();
+  renderFolios();
+  renderRegions();
+  await Puthi.setActiveProject(p.id);
+}
+
+function renderFolios() {
+  document.getElementById('foliosCount').textContent = state.folios.length;
+  const list = document.getElementById('foliosList');
+  if (!state.project) {
+    list.innerHTML = '<div class="empty" style="padding:var(--s-6); font-size:13px; color:var(--text-faint)">Select a project</div>';
+    return;
+  }
+  if (!state.folios.length) {
+    list.innerHTML = `<div class="empty" style="padding:var(--s-6);">
+      <div class="empty-text">No folios in this project.</div>
+      <a href="editor.html" class="btn btn-primary btn-sm">Open editor</a>
+    </div>`;
+    return;
+  }
+  // "All folios" item + each folio
+  list.innerHTML = `
+    <div class="browser-item${state.folio === null ? ' active' : ''}" data-id="__all__">
+      <div class="browser-item-info">
+        <div class="browser-item-name">All folios</div>
+        <div class="browser-item-meta">${state.folios.reduce((s, f) => s + (f.regions?.length || 0), 0)} regions across ${state.folios.length} folios</div>
+      </div>
+    </div>
+    ${state.folios.map((f, i) => `
+      <div class="browser-item${state.folio?.id === f.id ? ' active' : ''}" data-id="${f.id}">
+        <div class="browser-thumb" id="thumb-${f.id}">${f.imageBlob ? '<canvas width="32" height="24"></canvas>' : ''}</div>
+        <div class="browser-item-info">
+          <div class="browser-item-name">${escapeHtml(f.name || `Folio ${i + 1}`)}</div>
+          <div class="browser-item-meta">${(f.regions || []).length} regions</div>
+        </div>
+      </div>
+    `).join('')}
+  `;
+  list.querySelectorAll('.browser-item').forEach(el => {
+    el.addEventListener('click', () => selectFolio(el.dataset.id));
+  });
+  // Thumbs
+  state.folios.forEach(f => {
+    if (!f.imageBlob) return;
+    const c = list.querySelector(`#thumb-${f.id} canvas`);
+    if (!c) return;
+    const img = new Image();
+    img.onload = () => {
+      const ctx = c.getContext('2d');
+      const ratio = Math.max(32 / img.naturalWidth, 24 / img.naturalHeight);
+      ctx.drawImage(img, (32 - img.naturalWidth * ratio) / 2, (24 - img.naturalHeight * ratio) / 2, img.naturalWidth * ratio, img.naturalHeight * ratio);
+    };
+    img.src = URL.createObjectURL(f.imageBlob);
+  });
+}
+
+function selectFolio(id) {
+  if (id === '__all__') {
+    state.folio = null;
+    // Flatten regions across all folios
+    state.regions = [];
+    state.folios.forEach(f => {
+      (f.regions || []).forEach(r => {
+        state.regions.push({ ...Puthi.normalizeRegion({ ...r }), _folioId: f.id, _folioName: f.name, _folio: f });
+      });
+    });
+  } else {
+    state.folio = state.folios.find(f => f.id === id);
+    if (!state.folio) return;
+    state.regions = (state.folio.regions || []).map(r => ({ ...Puthi.normalizeRegion({ ...r }), _folioId: state.folio.id, _folioName: state.folio.name, _folio: state.folio }));
+  }
+  state.selected.clear();
+  renderFolios();
+  applyFilters();
+}
+
+function applyFilters() {
+  let list = state.regions.filter(r => {
+    if (state.tagFilter && !r.tags.includes(state.tagFilter)) return false;
+    if (state.typeFilter && r.type !== state.typeFilter) return false;
+    if (state.search) {
+      const hay = (r.text + ' ' + (r.note || '') + ' ' + r.id).toLowerCase();
+      if (!hay.includes(state.search)) return false;
+    }
+    return true;
+  });
+  list.sort((a, b) => {
+    let av, bv;
+    if (state.sortKey === 'tag') { av = a.tags[0] || ''; bv = b.tags[0] || ''; }
+    else { av = a[state.sortKey] || ''; bv = b[state.sortKey] || ''; }
+    return String(av).localeCompare(String(bv)) * state.sortDir;
+  });
+  state.filtered = list;
+  renderRegions();
+}
+
+function renderRegions() {
+  document.getElementById('regionsCount').textContent = `${state.filtered.length} of ${state.regions.length}`;
+  const list = document.getElementById('regionsList');
+  if (!state.project) {
+    list.innerHTML = '<div class="empty" style="padding:var(--s-8);"><div class="empty-text">Select a project to view regions.</div></div>';
+    return;
+  }
+  if (!state.regions.length) {
+    list.innerHTML = `<div class="empty" style="padding:var(--s-8);">
+      <div class="empty-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg></div>
+      <div class="empty-title">No regions yet</div>
+      <div class="empty-text">Open the editor and start annotating to see regions here.</div>
+      <a class="btn btn-primary btn-sm" href="editor.html">Open editor</a>
+    </div>`;
+    return;
+  }
+  if (!state.filtered.length) {
+    list.innerHTML = '<div class="empty" style="padding:var(--s-8);"><div class="empty-text">No regions match the filters.</div></div>';
+    return;
+  }
+  list.innerHTML = state.filtered.map(r => {
+    const colors = Puthi.regionAllColors(r, state.tags);
+    return `
+    <div class="region-card${state.selected.has(r.id) ? ' selected' : ''}" data-id="${r.id}">
+      <div class="rc-body">
+        <input type="checkbox" class="rc-checkbox" data-id="${r.id}" ${state.selected.has(r.id) ? 'checked' : ''}>
+        <div class="rc-thumb" id="thumb-${r.id}"></div>
+        <div class="rc-info">
+          <div class="rc-meta-row">
+            <span class="rc-id">${escapeHtml(r.id.replace('reg_',''))}</span>
+            ${r.tags.map(t => `<span class="tag-color" style="background:${Puthi.hexToRgba(tagColor(t), 0.15)};border-color:${tagColor(t)};color:${tagColor(t)};">${escapeHtml(t)}</span>`).join('')}
+            <span class="text-faint text-xs">${escapeHtml(r.type)}</span>
+            ${!state.folio ? `<span class="text-faint text-xs">· ${escapeHtml(r._folioName || '')}</span>` : ''}
+          </div>
+          <div class="rc-text${r.text ? '' : ' empty'}">${escapeHtml(r.text) || 'no transcription'}</div>
+        </div>
+        <div class="rc-actions">
+          <button class="icon-btn btn-sm" data-view="${r.id}" title="View details">
+            <svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    `;
+  }).join('');
+
+  list.querySelectorAll('.region-card').forEach(card => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('input, button')) return;
+      openDrawer(card.dataset.id);
+    });
+  });
+  list.querySelectorAll('.rc-checkbox').forEach(cb => {
+    cb.addEventListener('change', () => toggleSelect(cb.dataset.id));
+  });
+  list.querySelectorAll('[data-view]').forEach(b => {
+    b.addEventListener('click', (e) => { e.stopPropagation(); openDrawer(b.dataset.view); });
+  });
+
+  // Render thumbs
+  state.filtered.forEach(r => {
+    const folio = r._folio;
+    if (!folio?.imageBlob) return;
+    const wrap = document.getElementById('thumb-' + r.id);
+    if (!wrap) return;
+    const img = new Image();
+    img.onload = () => {
+      const sx = r.x * img.naturalWidth, sy = r.y * img.naturalHeight;
+      const sw = r.w * img.naturalWidth, sh = r.h * img.naturalHeight;
+      const scale = Math.min(80 / sw, 50 / sh, 2);
+      const cw = Math.max(1, Math.round(sw * scale));
+      const ch = Math.max(1, Math.round(sh * scale));
+      const c = document.createElement('canvas');
+      c.width = cw; c.height = ch;
+      c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
+      wrap.innerHTML = '';
+      wrap.appendChild(c);
+    };
+    img.src = URL.createObjectURL(folio.imageBlob);
+  });
+  renderSelBar();
+}
+
+function toggleSelect(id) {
+  if (state.selected.has(id)) state.selected.delete(id);
+  else state.selected.add(id);
+  renderSelBar();
+  const card = document.querySelector(`.region-card[data-id="${id}"]`);
+  if (card) card.classList.toggle('selected', state.selected.has(id));
+}
+function renderSelBar() {
+  const bar = document.getElementById('selBar');
+  if (state.selected.size > 0) {
+    bar.classList.add('show');
+    document.getElementById('selCount').textContent = `${state.selected.size} selected`;
+  } else {
+    bar.classList.remove('show');
+  }
+}
+
+document.getElementById('searchIn').addEventListener('input', e => { state.search = e.target.value.toLowerCase(); applyFilters(); });
+document.getElementById('filterTag').addEventListener('change', e => { state.tagFilter = e.target.value; applyFilters(); });
+document.getElementById('filterType').addEventListener('change', e => { state.typeFilter = e.target.value; applyFilters(); });
+document.getElementById('sortBy').addEventListener('change', e => { state.sortKey = e.target.value; applyFilters(); });
+document.getElementById('clearSel').addEventListener('click', () => { state.selected.clear(); renderRegions(); });
+
+/* ── DRAWER ───────────────────────────────────────────────────────────── */
+function openDrawer(id) {
+  const r = state.regions.find(x => x.id === id);
+  if (!r) return;
+  state.drawerId = id;
+  document.getElementById('drId').textContent = r.id;
+  document.getElementById('drFolioName').textContent = r._folioName || '';
+  const colors = Puthi.regionAllColors(r, state.tags);
+
+  document.getElementById('drBody').innerHTML = `
+    <div class="drawer-crop" id="drawerCrop"><span class="text-faint text-sm">Loading…</span></div>
+    <div class="eyebrow">Transcription</div>
+    <div style="border:1px solid var(--border);padding:10px;border-radius:var(--r);background:var(--surface-2);font-family:var(--font-serif);font-size:15px;line-height:1.55;margin-bottom:var(--s-4);min-height:36px;">
+      ${escapeHtml(r.text) || '<span class="text-faint" style="font-style:italic">no transcription</span>'}
+    </div>
+    ${r.note ? `<div class="eyebrow">Note</div><div style="border:1px solid var(--border);padding:10px;border-radius:var(--r);font-size:13px;margin-bottom:var(--s-4);">${escapeHtml(r.note)}</div>` : ''}
+    <div class="eyebrow">Details</div>
+    <div class="info-list">
+      <div class="info-row"><div class="info-key">Tags</div><div class="info-val">${r.tags.map(t => `<span class="tag-color" style="background:${Puthi.hexToRgba(tagColor(t), 0.15)};border-color:${tagColor(t)};color:${tagColor(t)};margin-right:4px">${escapeHtml(t)}</span>`).join('')}</div></div>
+      <div class="info-row"><div class="info-key">Type</div><div class="info-val">${escapeHtml(r.type)}</div></div>
+      <div class="info-row"><div class="info-key">Confidence</div><div class="info-val">${escapeHtml(r.conf)}</div></div>
+      <div class="info-row"><div class="info-key">Folio</div><div class="info-val">${escapeHtml(r._folioName)}</div></div>
+      <div class="info-row"><div class="info-key">Status</div><div class="info-val">${r.saved ? '<span class="tag tag-normal">Saved</span>' : '<span class="tag tag-uncertain">Unsaved</span>'}</div></div>
+      <div class="info-row"><div class="info-key">Coordinates</div><div class="info-val text-mono">x:${r.x} y:${r.y} w:${r.w} h:${r.h}</div></div>
+    </div>
+  `;
+  // Render crop
+  const folio = r._folio;
+  if (folio?.imageBlob) {
+    const img = new Image();
+    img.onload = () => {
+      const sx = r.x * img.naturalWidth, sy = r.y * img.naturalHeight;
+      const sw = r.w * img.naturalWidth, sh = r.h * img.naturalHeight;
+      const scale = Math.min(340 / sw, 240 / sh, 2);
+      const cw = Math.max(1, Math.round(sw * scale));
+      const ch = Math.max(1, Math.round(sh * scale));
+      const c = document.createElement('canvas');
+      c.width = cw; c.height = ch;
+      c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
+      const box = document.getElementById('drawerCrop');
+      box.innerHTML = '';
+      box.appendChild(c);
+    };
+    img.src = URL.createObjectURL(folio.imageBlob);
+  }
+  document.getElementById('drawer').classList.add('open');
+}
+function closeDrawer() { document.getElementById('drawer').classList.remove('open'); state.drawerId = null; }
+document.getElementById('drClose').addEventListener('click', closeDrawer);
+document.getElementById('drEdit').addEventListener('click', async () => {
+  if (!state.drawerId) return;
+  const r = state.regions.find(x => x.id === state.drawerId);
+  if (!r) return;
+  await Puthi.setSetting('activeFolioId', r._folioId);
+  location.href = 'editor.html';
+});
+document.getElementById('drExport').addEventListener('click', () => {
+  if (!state.drawerId) return;
+  const r = state.regions.find(x => x.id === state.drawerId);
+  if (r) exportSingleCropAndMeta(r);
+});
+
+/* ── EXPORT MENU ──────────────────────────────────────────────────────── */
+const EXPORT_FORMATS = [
+  { key: 'json', title: 'JSON', sub: 'Structured data for technical use', icon: '<svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>' },
+  { key: 'csv',  title: 'CSV',  sub: 'For spreadsheets (Excel, Numbers)', icon: '<svg viewBox="0 0 24 24"><path d="M9 3h12v18H9"/><path d="M3 7h6"/><path d="M3 12h6"/><path d="M3 17h6"/></svg>' },
+  { key: 'txt',  title: 'TXT',  sub: 'Plain text transcriptions only', icon: '<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>' },
+  { key: 'docx', title: 'DOCX', sub: 'Word document with crops and text', icon: '<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>' },
+  { key: 'images', title: 'Image bundle', sub: 'Cropped PNGs + manifest', icon: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>' }
+];
+
+function buildExportMenu(menuEl, callback) {
+  menuEl.innerHTML = EXPORT_FORMATS.map(f => `
+    <div class="export-item" data-format="${f.key}">
+      ${f.icon}
+      <div class="ei-info"><div class="ei-title">${f.title}</div><div class="ei-sub">${f.sub}</div></div>
+    </div>
+  `).join('');
+  menuEl.querySelectorAll('.export-item').forEach(el => {
+    el.addEventListener('click', () => {
+      callback(el.dataset.format);
+      menuEl.classList.remove('open');
+    });
+  });
+}
+
+const exportAllBtn = document.getElementById('exportAllBtn');
+const exportAllMenu = document.getElementById('exportAllMenu');
+buildExportMenu(exportAllMenu, (fmt) => doExport(fmt, state.filtered));
+exportAllBtn.addEventListener('click', (e) => { e.stopPropagation(); exportAllMenu.classList.toggle('open'); });
+
+const exportSelBtn = document.getElementById('exportSelBtn');
+const exportSelMenu = document.getElementById('exportSelMenu');
+buildExportMenu(exportSelMenu, (fmt) => {
+  const list = state.filtered.filter(r => state.selected.has(r.id));
+  if (!list.length) { Puthi.toast('No selection'); return; }
+  doExport(fmt, list);
+});
+exportSelBtn.addEventListener('click', (e) => { e.stopPropagation(); exportSelMenu.classList.toggle('open'); });
+
+document.addEventListener('click', () => {
+  exportAllMenu.classList.remove('open');
+  exportSelMenu.classList.remove('open');
+});
+
+/* ── EXPORTERS ────────────────────────────────────────────────────────── */
+function downloadBlob(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function projectStem() {
+  const name = state.project?.name || 'puthi';
+  return name.replace(/[^a-zA-Z0-9._-]+/g, '_');
+}
+
+function exportJSON(regions) {
+  const data = regions.map(r => {
+    const c = { ...r };
+    delete c._folioId; delete c._folioName; delete c._folio;
+    return { ...c, folio: r._folioName };
+  });
+  downloadBlob(new Blob([JSON.stringify({
+    project: state.project?.name,
+    exported: new Date().toISOString(),
+    count: data.length,
+    regions: data
+  }, null, 2)], { type: 'application/json' }), `${projectStem()}_regions.json`);
+  Puthi.toast(`Exported ${regions.length} regions as JSON`, { type: 'success' });
+}
+
+function exportCSV(regions) {
+  const escape = (s) => `"${String(s || '').replace(/"/g, '""')}"`;
+  const hdr = 'id,folio,x,y,w,h,text,note,tags,type,confidence,saved\n';
+  const rows = regions.map(r => [
+    r.id, escape(r._folioName), r.x, r.y, r.w, r.h,
+    escape(r.text), escape(r.note),
+    escape((r.tags || []).join('; ')),
+    r.type, r.conf, r.saved
+  ].join(',')).join('\n');
+  downloadBlob(new Blob([hdr + rows], { type: 'text/csv' }), `${projectStem()}_regions.csv`);
+  Puthi.toast(`Exported ${regions.length} regions as CSV`, { type: 'success' });
+}
+
+function exportTXT(regions) {
+  // Group by folio
+  const byFolio = {};
+  regions.forEach(r => {
+    if (!byFolio[r._folioId]) byFolio[r._folioId] = { name: r._folioName, items: [] };
+    byFolio[r._folioId].items.push(r);
+  });
+  let txt = `# ${state.project?.name || 'Puthi'} — transcriptions\n# Exported ${new Date().toISOString()}\n\n`;
+  Object.values(byFolio).forEach(grp => {
+    txt += `## ${grp.name}\n\n`;
+    grp.items.forEach(r => {
+      txt += `[${r.id}] (${(r.tags || []).join(', ')}) ${r.type}\n${r.text || '—'}\n`;
+      if (r.note) txt += `Note: ${r.note}\n`;
+      txt += '\n';
+    });
+    txt += '\n';
+  });
+  downloadBlob(new Blob([txt], { type: 'text/plain' }), `${projectStem()}_transcriptions.txt`);
+  Puthi.toast(`Exported ${regions.length} regions as TXT`, { type: 'success' });
+}
+
+/* DOCX — minimal valid Word document built as a self-contained .doc HTML
+   (Word opens HTML with .doc extension natively, with table support).
+   For a fully native .docx we'd need a ZIP — this approach is dependency-free
+   and opens cleanly in Word, LibreOffice, and Google Docs. */
+async function exportDOCX(regions) {
+  let body = `<h1>${escapeHtml(state.project?.name || 'Puthi')} — Annotations</h1>`;
+  body += `<p style="color:#666;">Exported ${new Date().toLocaleDateString()} · ${regions.length} regions</p><hr>`;
+
+  // Group by folio
+  const byFolio = {};
+  regions.forEach(r => {
+    if (!byFolio[r._folioId]) byFolio[r._folioId] = { name: r._folioName, folio: r._folio, items: [] };
+    byFolio[r._folioId].items.push(r);
+  });
+
+  for (const grp of Object.values(byFolio)) {
+    body += `<h2>${escapeHtml(grp.name)}</h2>`;
+    body += `<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;">
+      <thead><tr style="background:#f0f0f0;"><th style="width:120px;">Crop</th><th>Transcription</th><th style="width:140px;">Tags / Type / Conf.</th></tr></thead>
+      <tbody>`;
+    for (const r of grp.items) {
+      let cropImg = '';
+      if (grp.folio?.imageBlob) {
+        cropImg = await renderCropDataURL(grp.folio.imageBlob, r);
+        cropImg = `<img src="${cropImg}" style="max-width:120px;max-height:80px;">`;
+      }
+      body += `<tr>
+        <td>${cropImg}</td>
+        <td>
+          <div style="font-family: Georgia, serif; font-size: 13pt;">${escapeHtml(r.text) || '<em style="color:#999">no transcription</em>'}</div>
+          ${r.note ? `<div style="color:#555;font-size:10pt;margin-top:6px;"><b>Note:</b> ${escapeHtml(r.note)}</div>` : ''}
+          <div style="color:#888;font-size:9pt;margin-top:4px;font-family:monospace;">${r.id}</div>
+        </td>
+        <td style="font-size:10pt;">${(r.tags || []).join(', ')}<br><span style="color:#666;">${r.type} · ${r.conf}</span></td>
+      </tr>`;
+    }
+    body += `</tbody></table><br>`;
+  }
+
+  const docHtml = `<!DOCTYPE html><html xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="UTF-8"><title>${escapeHtml(state.project?.name || 'Puthi')}</title></head><body style="font-family: Calibri, sans-serif; padding: 24px;">${body}</body></html>`;
+  downloadBlob(new Blob(['\ufeff' + docHtml], { type: 'application/msword' }), `${projectStem()}_annotations.doc`);
+  Puthi.toast(`Exported ${regions.length} regions as Word doc`, { type: 'success' });
+}
+
+async function renderCropDataURL(blob, r) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const sx = r.x * img.naturalWidth, sy = r.y * img.naturalHeight;
+      const sw = r.w * img.naturalWidth, sh = r.h * img.naturalHeight;
+      const c = document.createElement('canvas');
+      c.width = Math.round(sw); c.height = Math.round(sh);
+      c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      resolve(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.src = URL.createObjectURL(blob);
+  });
+}
+
+/* IMAGE BUNDLE — sequence of crop downloads plus a manifest */
+async function exportImages(regions) {
+  Puthi.toast(`Exporting ${regions.length} images…`);
+  // Build manifest
+  const manifest = {
+    project: state.project?.name,
+    exported: new Date().toISOString(),
+    count: regions.length,
+    regions: regions.map((r, i) => ({
+      filename: `${String(i + 1).padStart(3, '0')}_${r.id}.png`,
+      id: r.id, folio: r._folioName,
+      text: r.text, note: r.note,
+      tags: r.tags, type: r.type, conf: r.conf,
+      coords: { x: r.x, y: r.y, w: r.w, h: r.h }
+    }))
+  };
+  downloadBlob(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), `${projectStem()}_manifest.json`);
+
+  // Sequence the image downloads
+  for (let i = 0; i < regions.length; i++) {
+    const r = regions[i];
+    const folio = r._folio;
+    if (!folio?.imageBlob) continue;
+    await new Promise(resolve => setTimeout(resolve, 200));
+    await exportSingleCrop(r, `${String(i + 1).padStart(3, '0')}_${r.id}.png`);
+  }
+  Puthi.toast(`Exported ${regions.length} crops + manifest`, { type: 'success' });
+}
+
+async function exportSingleCrop(r, filename) {
+  return new Promise((resolve) => {
+    const folio = r._folio;
+    if (!folio?.imageBlob) return resolve();
+    const img = new Image();
+    img.onload = () => {
+      const sx = r.x * img.naturalWidth, sy = r.y * img.naturalHeight;
+      const sw = r.w * img.naturalWidth, sh = r.h * img.naturalHeight;
+      const c = document.createElement('canvas');
+      c.width = Math.round(sw); c.height = Math.round(sh);
+      c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      c.toBlob(blob => {
+        downloadBlob(blob, filename || (r.id + '_crop.png'));
+        resolve();
+      }, 'image/png');
+    };
+    img.src = URL.createObjectURL(folio.imageBlob);
+  });
+}
+
+async function exportSingleCropAndMeta(r) {
+  await exportSingleCrop(r, r.id + '_crop.png');
+  const meta = { ...r };
+  delete meta._folioId; delete meta._folioName; delete meta._folio;
+  setTimeout(() => {
+    downloadBlob(new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' }), r.id + '_meta.json');
+  }, 300);
+  Puthi.toast('Exported crop + JSON', { type: 'success' });
+}
+
+async function doExport(fmt, regions) {
+  if (!regions.length) { Puthi.toast('Nothing to export'); return; }
+  if (fmt === 'json') exportJSON(regions);
+  else if (fmt === 'csv') exportCSV(regions);
+  else if (fmt === 'txt') exportTXT(regions);
+  else if (fmt === 'docx') await exportDOCX(regions);
+  else if (fmt === 'images') await exportImages(regions);
+}
+
+/* ── BULK DELETE ──────────────────────────────────────────────────────── */
+document.getElementById('bulkDelete').addEventListener('click', async () => {
+  const ids = Array.from(state.selected);
+  if (!ids.length) return;
+  if (!confirm(`Delete ${ids.length} region${ids.length === 1 ? '' : 's'}? This cannot be undone.`)) return;
+  // Group by folio and save
+  const touched = new Map();
+  state.regions.forEach(r => {
+    if (state.selected.has(r.id)) {
+      if (!touched.has(r._folioId)) touched.set(r._folioId, r._folio);
+    }
+  });
+  for (const [fid, folio] of touched) {
+    folio.regions = folio.regions.filter(r => !state.selected.has(r.id));
+    await Puthi.saveFolio(folio);
+  }
+  state.selected.clear();
+  Puthi.toast(`Deleted ${ids.length} region${ids.length === 1 ? '' : 's'}`);
+  // Refresh current folio view
+  if (state.folio) {
+    state.folio = await Puthi.getFolio(state.folio.id);
+    selectFolio(state.folio.id);
+  } else {
+    state.folios = await Puthi.listFolios(state.project.id);
+    selectFolio('__all__');
+  }
+});
+
+/* ── EVENT SYNC ───────────────────────────────────────────────────────── */
+Puthi.on('project:saved', init);
+Puthi.on('project:deleted', init);
+Puthi.on('project:active', async () => {
+  state.projects = await Puthi.listProjects();
+  for (const p of state.projects) {
+    const fl = await Puthi.listFolios(p.id);
+    p.folioCount = fl.length;
+    p.regionCount = fl.reduce((s, f) => s + (f.regions?.length || 0), 0);
+  }
+  renderProjects();
+});
+Puthi.on('folio:saved', async () => {
+  if (state.project) {
+    state.folios = await Puthi.listFolios(state.project.id);
+    if (state.folio) {
+      const updated = state.folios.find(f => f.id === state.folio.id);
+      if (updated) { state.folio = updated; selectFolio(updated.id); }
+    } else {
+      selectFolio('__all__');
+    }
+    renderFolios();
+  }
+});
+Puthi.on('setting:changed', async () => {
+  state.tags = await Puthi.getTags();
+  state.terms = await Puthi.getTerms();
+  applyFilters();
+});
+
+init();
+</script>
+</body>
+</html>

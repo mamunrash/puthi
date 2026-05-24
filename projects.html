@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projects — Puthi</title>
+<link rel="stylesheet" href="puthi-ui.css">
+<style>
+  .toolbar { display: flex; align-items: center; gap: var(--s-3); margin-bottom: var(--s-5); flex-wrap: wrap; }
+  .toolbar .search { flex: 1; min-width: 240px; max-width: 360px; }
+
+  .project-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; cursor: pointer; transition: all var(--t) var(--ease); position: relative; display: flex; flex-direction: column; }
+  .project-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md); transform: translateY(-1px); }
+  .project-card.active::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--text); z-index: 1; }
+  .pc-thumb { aspect-ratio: 16/9; background: var(--surface-2); position: relative; overflow: hidden; }
+  .pc-thumb canvas, .pc-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .pc-thumb-empty { display: grid; place-items: center; height: 100%; color: var(--text-faint); }
+  .pc-thumb-empty svg { width: 32px; height: 32px; stroke: currentColor; fill: none; stroke-width: 1.5; }
+  .pc-active-badge { position: absolute; top: 10px; right: 10px; background: var(--text); color: var(--text-inverse); font-size: 10px; font-weight: 600; padding: 3px 8px; border-radius: var(--r-full); letter-spacing: 0.04em; text-transform: uppercase; }
+  .pc-folio-badge { position: absolute; bottom: 10px; left: 10px; background: rgba(0, 0, 0, 0.6); color: white; font-size: 11px; font-weight: 500; padding: 3px 8px; border-radius: var(--r-sm); backdrop-filter: blur(4px); }
+  .pc-body { padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); flex: 1; }
+  .pc-title-row { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s-2); }
+  .pc-title { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.3; }
+  .pc-meta { font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+  .pc-stats { display: flex; gap: var(--s-4); padding-top: var(--s-3); border-top: 1px solid var(--border); margin-top: auto; }
+  .pc-stat-num { font-size: 16px; font-weight: 600; color: var(--text); line-height: 1; }
+  .pc-stat-label { font-size: 11px; color: var(--text-faint); margin-top: 2px; }
+  .pc-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  .pc-menu-btn { width: 24px; height: 24px; border-radius: var(--r-sm); color: var(--text-muted); display: grid; place-items: center; }
+  .pc-menu-btn:hover { background: var(--surface-2); color: var(--text); }
+  .pc-menu-btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+  /* Drawer */
+  .drawer { position: fixed; right: 0; top: var(--nav-h); bottom: 0; width: 400px; max-width: 100vw; background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-xl); display: flex; flex-direction: column; transform: translateX(100%); transition: transform var(--t-slow) var(--ease); z-index: 90; }
+  .drawer.open { transform: translateX(0); }
+  .drawer-header { padding: var(--s-4) var(--s-5); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: var(--s-3); }
+  .drawer-header-info { flex: 1; min-width: 0; }
+  .drawer-header-title { font-size: 15px; font-weight: 600; }
+  .drawer-header-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .drawer-body { flex: 1; overflow-y: auto; padding: var(--s-5); }
+
+  .drawer-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); margin-bottom: var(--s-5); }
+  .ds-cell { background: var(--surface-2); border-radius: var(--r); padding: var(--s-3); text-align: center; }
+  .ds-num { font-size: 20px; font-weight: 600; color: var(--text); line-height: 1; }
+  .ds-label { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+
+  .info-list { font-size: 13px; }
+  .info-row { display: flex; padding: 8px 0; border-bottom: 1px solid var(--border); gap: var(--s-3); }
+  .info-row:last-child { border-bottom: none; }
+  .info-key { color: var(--text-muted); width: 100px; flex-shrink: 0; }
+  .info-val { color: var(--text); flex: 1; word-break: break-word; }
+
+  .tag-dist { display: flex; flex-direction: column; gap: 6px; }
+  .tag-dist-row { display: flex; align-items: center; gap: var(--s-3); font-size: 12px; }
+  .tag-dist-label { width: 90px; color: var(--text-muted); flex-shrink: 0; }
+  .tag-dist-bar { flex: 1; height: 6px; background: var(--surface-2); border-radius: var(--r-full); overflow: hidden; }
+  .tag-dist-fill { height: 100%; border-radius: var(--r-full); transition: width var(--t-slow) var(--ease); }
+  .tag-dist-num { font-size: 12px; font-weight: 500; color: var(--text); width: 28px; text-align: right; }
+
+  .folios-list { display: flex; flex-direction: column; gap: 4px; }
+  .folio-row { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2); border-radius: var(--r); cursor: pointer; transition: background var(--t) var(--ease); }
+  .folio-row:hover { background: var(--surface-2); }
+  .folio-thumb { width: 40px; height: 30px; background: var(--surface-2); border-radius: var(--r-sm); overflow: hidden; flex-shrink: 0; }
+  .folio-thumb canvas { width: 100%; height: 100%; object-fit: cover; }
+  .folio-name { font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folio-regions { font-size: 11px; color: var(--text-muted); }
+
+  .drawer-footer { padding: var(--s-3) var(--s-5); border-top: 1px solid var(--border); display: flex; gap: var(--s-2); }
+
+  /* Upload */
+  .upload-zone { border: 2px dashed var(--border-strong); border-radius: var(--r-md); padding: var(--s-6); text-align: center; cursor: pointer; transition: all var(--t) var(--ease); }
+  .upload-zone:hover, .upload-zone.dragging { border-color: var(--text); background: var(--surface-2); }
+  .upload-zone svg { width: 28px; height: 28px; stroke: var(--text-muted); fill: none; stroke-width: 1.5; margin: 0 auto var(--s-2); display: block; }
+  .upload-zone .upload-title { font-size: 14px; font-weight: 500; color: var(--text); margin-bottom: 2px; }
+  .upload-zone .upload-sub { font-size: 12px; color: var(--text-muted); }
+  .file-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; background: var(--surface-2); border-radius: var(--r-full); font-size: 12px; margin: 4px 4px 0 0; }
+  .file-pill button { color: var(--text-muted); padding: 0; line-height: 1; font-size: 14px; }
+  .file-pill button:hover { color: var(--danger); }
+
+  /* Context menu */
+  .ctx-menu { position: fixed; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow-lg); padding: 4px; min-width: 180px; z-index: 500; display: none; }
+  .ctx-menu.open { display: block; }
+  .ctx-item { padding: 7px 11px; border-radius: var(--r-sm); font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: var(--s-2); }
+  .ctx-item:hover { background: var(--surface-2); }
+  .ctx-item.danger { color: var(--danger); }
+  .ctx-item.danger:hover { background: #FEF2F2; }
+  .ctx-item svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; }
+  .ctx-divider { height: 1px; background: var(--border); margin: 4px 0; }
+</style>
+</head>
+<body>
+
+<div id="nav-slot"></div>
+
+<main>
+  <div class="container">
+
+    <div class="page-header">
+      <div class="spread">
+        <div>
+          <h1 class="page-title">Projects</h1>
+          <p class="page-subtitle">Manage manuscript projects, folios, and metadata.</p>
+        </div>
+        <div class="row-tight">
+          <button class="btn btn-secondary" id="importBtn">
+            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Import
+          </button>
+          <button class="btn btn-primary" id="newBtn">
+            <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            New project
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="search">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="search" id="searchIn" placeholder="Search projects…">
+      </div>
+      <select id="sortBy" style="width:auto; min-width:160px;">
+        <option value="updated">Recently updated</option>
+        <option value="created">Recently created</option>
+        <option value="name">Name (A–Z)</option>
+        <option value="regions">Most regions</option>
+      </select>
+      <div class="spacer"></div>
+      <span class="text-sm text-muted" id="countLbl">0 projects</span>
+    </div>
+
+    <div class="grid grid-auto" id="projectsGrid"></div>
+
+  </div>
+</main>
+
+<div id="footer-slot"></div>
+
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-header">
+    <div class="drawer-header-info">
+      <div class="drawer-header-title" id="drTitle">—</div>
+      <div class="drawer-header-sub" id="drSub">—</div>
+    </div>
+    <button class="icon-btn" id="drClose" aria-label="Close">
+      <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="drawer-body" id="drBody"></div>
+  <div class="drawer-footer">
+    <button class="btn btn-primary btn-sm" style="flex:1" id="drOpen">Open in Editor</button>
+    <button class="btn btn-secondary btn-sm" id="drData">Data Panel</button>
+  </div>
+</aside>
+
+<div class="modal-overlay" id="newModal">
+  <div class="modal" style="max-width:560px;">
+    <div class="modal-header">
+      <div class="modal-title">New project</div>
+      <button class="modal-close" id="newClose"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label class="label" for="nTitle">Manuscript title <span class="label-hint">required</span></label>
+        <input type="text" id="nTitle" placeholder="e.g. Madhumalati Romance">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label class="label">Script / language</label>
+          <select id="nScript"></select>
+        </div>
+        <div class="field">
+          <label class="label">Estimated date</label>
+          <input type="text" id="nDate" placeholder="e.g. 18th century">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label class="label">Repository</label><input type="text" id="nRepo" placeholder="Library or collection"></div>
+        <div class="field"><label class="label">Origin</label><input type="text" id="nOrigin" placeholder="e.g. Bengal"></div>
+      </div>
+      <div class="field"><label class="label">Notes <span class="label-hint">optional</span></label><textarea id="nNotes" rows="2" placeholder="Anything else worth recording…"></textarea></div>
+      <div class="field">
+        <label class="label">Initial folios <span class="label-hint">optional — you can add more later</span></label>
+        <div class="upload-zone" id="newUpload">
+          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <div class="upload-title">Drop images here</div>
+          <div class="upload-sub">or click to browse · JPEG, PNG, TIFF</div>
+        </div>
+        <input type="file" id="newFiles" multiple accept="image/*" style="display:none">
+        <div id="newFilesList" style="margin-top:8px;"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" id="newCancel">Cancel</button>
+      <button class="btn btn-primary" id="newCreate">Create project</button>
+    </div>
+  </div>
+</div>
+
+<div class="ctx-menu" id="ctxMenu">
+  <div class="ctx-item" data-action="open"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Open in Editor</div>
+  <div class="ctx-item" data-action="data"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/></svg>View in Data Panel</div>
+  <div class="ctx-item" data-action="active"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>Set as active</div>
+  <div class="ctx-divider"></div>
+  <div class="ctx-item" data-action="export"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Export JSON</div>
+  <div class="ctx-item" data-action="duplicate"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Duplicate</div>
+  <div class="ctx-divider"></div>
+  <div class="ctx-item danger" data-action="delete"><svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>Delete</div>
+</div>
+
+<script src="puthi-core.js"></script>
+<script>
+Puthi.mountNav('projects.html');
+Puthi.mountFooter();
+
+const state = { projects: [], activeId: null, drawerId: null, pendingFiles: [], ctxId: null, tags: [], scripts: [] };
+
+function escapeHtml(s) { return (s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+
+async function refresh() {
+  state.projects = await Puthi.listProjects();
+  state.activeId = await Puthi.getActiveProjectId();
+  state.tags = await Puthi.getTags();
+  const terms = await Puthi.getTerms();
+  state.scripts = terms.scripts;
+  document.getElementById('nScript').innerHTML = state.scripts.map(s => `<option value="${escapeHtml(s.key)}">${escapeHtml(s.label)}</option>`).join('');
+  for (const p of state.projects) {
+    const folios = await Puthi.listFolios(p.id);
+    p.folioCount = folios.length;
+    p.regionCount = folios.reduce((s, f) => s + (f.regions?.length || 0), 0);
+    p.savedCount = folios.reduce((s, f) => s + (f.regions?.filter(r => r.saved).length || 0), 0);
+    p.firstFolio = folios[0];
+    p.allFolios = folios;
+  }
+  renderGrid();
+}
+
+function renderGrid() {
+  const q = document.getElementById('searchIn').value.toLowerCase();
+  const sortBy = document.getElementById('sortBy').value;
+  let list = state.projects.filter(p => !q || (p.name||'').toLowerCase().includes(q) || (p.script||'').toLowerCase().includes(q) || (p.repo||'').toLowerCase().includes(q));
+  list.sort((a, b) => {
+    if (sortBy === 'name') return (a.name || '').localeCompare(b.name || '');
+    if (sortBy === 'regions') return (b.regionCount || 0) - (a.regionCount || 0);
+    if (sortBy === 'created') return (b.created || '').localeCompare(a.created || '');
+    return (b.updated || '').localeCompare(a.updated || '');
+  });
+  document.getElementById('countLbl').textContent = `${list.length} project${list.length === 1 ? '' : 's'}`;
+  const grid = document.getElementById('projectsGrid');
+  if (!list.length) {
+    grid.innerHTML = `<div class="empty" style="grid-column:1/-1;background:var(--surface);border:1px dashed var(--border);border-radius:var(--r-md)">
+      <div class="empty-icon"><svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div>
+      <div class="empty-title">No projects yet</div>
+      <div class="empty-text">Create your first manuscript project to begin annotating.</div>
+      <button class="btn btn-primary btn-sm" onclick="document.getElementById('newBtn').click()">
+        <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>New project
+      </button></div>`;
+    return;
+  }
+  grid.innerHTML = list.map(p => {
+    const pct = p.regionCount ? Math.round(p.savedCount / p.regionCount * 100) : 0;
+    return `<article class="project-card${p.id === state.activeId ? ' active' : ''}" data-id="${p.id}">
+      <div class="pc-thumb" id="thumb-${p.id}">
+        ${p.firstFolio?.imageBlob ? '<canvas></canvas>' : `<div class="pc-thumb-empty"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg></div>`}
+        ${p.id === state.activeId ? '<span class="pc-active-badge">Active</span>' : ''}
+        ${p.folioCount > 0 ? `<span class="pc-folio-badge">${p.folioCount} folio${p.folioCount === 1 ? '' : 's'}</span>` : ''}
+      </div>
+      <div class="pc-body">
+        <div class="pc-title-row">
+          <div>
+            <div class="pc-title">${escapeHtml(p.name)}</div>
+            <div class="pc-meta">${[p.script, p.date].filter(Boolean).map(escapeHtml).join(' · ') || 'No metadata'}</div>
+          </div>
+          <div class="pc-actions">
+            <button class="pc-menu-btn" data-id="${p.id}" data-action="menu" aria-label="Project menu">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="pc-stats">
+          <div><div class="pc-stat-num">${p.regionCount}</div><div class="pc-stat-label">regions</div></div>
+          <div><div class="pc-stat-num">${pct}%</div><div class="pc-stat-label">complete</div></div>
+          <div style="margin-left:auto; text-align:right;">
+            <div class="pc-stat-num text-faint" style="font-size:11px; font-weight:400;">${Puthi.formatDate(p.updated)}</div>
+            <div class="pc-stat-label">updated</div>
+          </div>
+        </div>
+      </div>
+    </article>`;
+  }).join('');
+
+  grid.querySelectorAll('.project-card').forEach(card => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.pc-menu-btn')) return;
+      openDrawer(card.dataset.id);
+    });
+  });
+  grid.querySelectorAll('.pc-menu-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => { e.stopPropagation(); openContextMenu(e, btn.dataset.id); });
+  });
+  list.forEach(p => {
+    if (!p.firstFolio?.imageBlob) return;
+    const wrap = document.getElementById('thumb-' + p.id);
+    if (!wrap) return;
+    const canvas = wrap.querySelector('canvas');
+    if (!canvas) return;
+    const img = new Image();
+    img.onload = () => {
+      canvas.width = wrap.offsetWidth || 280;
+      canvas.height = wrap.offsetHeight || 158;
+      const ctx = canvas.getContext('2d');
+      const ratio = Math.max(canvas.width / img.naturalWidth, canvas.height / img.naturalHeight);
+      const w = img.naturalWidth * ratio, h = img.naturalHeight * ratio;
+      ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+      (p.firstFolio.regions || []).slice(0, 30).forEach(r => {
+        Puthi.normalizeRegion(r);
+        const c = Puthi.regionColor(r, state.tags);
+        ctx.strokeStyle = c;
+        ctx.lineWidth = 1.2;
+        Puthi.roundRect(ctx, r.x * canvas.width, r.y * canvas.height, r.w * canvas.width, r.h * canvas.height, 4);
+        ctx.stroke();
+      });
+    };
+    img.src = URL.createObjectURL(p.firstFolio.imageBlob);
+  });
+}
+
+async function openDrawer(id) {
+  const p = state.projects.find(x => x.id === id);
+  if (!p) return;
+  state.drawerId = id;
+  document.getElementById('drTitle').textContent = p.name || 'Untitled';
+  document.getElementById('drSub').textContent = [p.script, p.date, p.repo].filter(Boolean).join(' · ') || 'No metadata';
+  const pct = p.regionCount ? Math.round(p.savedCount / p.regionCount * 100) : 0;
+  const tagCounts = {};
+  p.allFolios.forEach(f => (f.regions || []).forEach(r => {
+    Puthi.normalizeRegion(r);
+    r.tags.forEach(t => { tagCounts[t] = (tagCounts[t] || 0) + 1; });
+  }));
+  const maxTag = Math.max(1, ...Object.values(tagCounts));
+  const colorOf = (key) => (state.tags.find(t => t.key === key) || {}).color || '#71717A';
+
+  document.getElementById('drBody').innerHTML = `
+    <div class="drawer-stats">
+      <div class="ds-cell"><div class="ds-num">${p.folioCount}</div><div class="ds-label">Folios</div></div>
+      <div class="ds-cell"><div class="ds-num">${p.regionCount}</div><div class="ds-label">Regions</div></div>
+      <div class="ds-cell"><div class="ds-num">${pct}%</div><div class="ds-label">Complete</div></div>
+    </div>
+    <div class="progress mb-4"><div class="progress-bar" style="width:${pct}%"></div></div>
+    <div class="eyebrow">Details</div>
+    <div class="info-list mb-4">
+      ${p.script ? `<div class="info-row"><div class="info-key">Script</div><div class="info-val">${escapeHtml(p.script)}</div></div>` : ''}
+      ${p.date ? `<div class="info-row"><div class="info-key">Date</div><div class="info-val">${escapeHtml(p.date)}</div></div>` : ''}
+      ${p.repo ? `<div class="info-row"><div class="info-key">Repository</div><div class="info-val">${escapeHtml(p.repo)}</div></div>` : ''}
+      ${p.origin ? `<div class="info-row"><div class="info-key">Origin</div><div class="info-val">${escapeHtml(p.origin)}</div></div>` : ''}
+      <div class="info-row"><div class="info-key">Created</div><div class="info-val">${Puthi.formatDate(p.created)}</div></div>
+      <div class="info-row"><div class="info-key">Updated</div><div class="info-val">${Puthi.formatDate(p.updated)}</div></div>
+      ${p.notes ? `<div class="info-row"><div class="info-key">Notes</div><div class="info-val">${escapeHtml(p.notes)}</div></div>` : ''}
+    </div>
+    ${Object.keys(tagCounts).length ? `<div class="eyebrow">Tag distribution</div><div class="tag-dist mb-4">
+      ${Object.entries(tagCounts).sort((a,b)=>b[1]-a[1]).map(([t, n]) => `<div class="tag-dist-row">
+        <span class="tag-dist-label">${escapeHtml(t)}</span>
+        <div class="tag-dist-bar"><div class="tag-dist-fill" style="width:${n / maxTag * 100}%; background:${colorOf(t)}"></div></div>
+        <span class="tag-dist-num">${n}</span>
+      </div>`).join('')}
+    </div>` : ''}
+    ${p.allFolios.length ? `<div class="eyebrow">Folios</div><div class="folios-list mb-4" id="drFolios"></div>` : ''}
+  `;
+
+  if (p.allFolios.length) {
+    const list = document.getElementById('drFolios');
+    list.innerHTML = p.allFolios.map((f, i) => `<div class="folio-row" data-fid="${f.id}">
+      <div class="folio-thumb"><canvas width="40" height="30"></canvas></div>
+      <div class="folio-name">${escapeHtml(f.name || `Folio ${i + 1}`)}</div>
+      <div class="folio-regions">${(f.regions || []).length} regions</div>
+    </div>`).join('');
+    list.querySelectorAll('.folio-row').forEach(row => {
+      row.addEventListener('click', async () => {
+        await Puthi.setActiveProject(id);
+        await Puthi.setSetting('activeFolioId', row.dataset.fid);
+        location.href = 'editor.html';
+      });
+    });
+    p.allFolios.forEach(f => {
+      if (!f.imageBlob) return;
+      const canvas = list.querySelector(`[data-fid="${f.id}"] canvas`);
+      if (!canvas) return;
+      const img = new Image();
+      img.onload = () => {
+        const ctx = canvas.getContext('2d');
+        const ratio = Math.max(40 / img.naturalWidth, 30 / img.naturalHeight);
+        ctx.drawImage(img, (40 - img.naturalWidth * ratio) / 2, (30 - img.naturalHeight * ratio) / 2, img.naturalWidth * ratio, img.naturalHeight * ratio);
+      };
+      img.src = URL.createObjectURL(f.imageBlob);
+    });
+  }
+  document.getElementById('drawer').classList.add('open');
+}
+function closeDrawer() { document.getElementById('drawer').classList.remove('open'); state.drawerId = null; }
+document.getElementById('drClose').addEventListener('click', closeDrawer);
+document.getElementById('drOpen').addEventListener('click', async () => { if (!state.drawerId) return; await Puthi.setActiveProject(state.drawerId); location.href = 'editor.html'; });
+document.getElementById('drData').addEventListener('click', async () => { if (!state.drawerId) return; await Puthi.setActiveProject(state.drawerId); location.href = 'data.html'; });
+
+const ctxMenu = document.getElementById('ctxMenu');
+function openContextMenu(e, id) {
+  state.ctxId = id;
+  ctxMenu.style.top = (e.clientY + 4) + 'px';
+  ctxMenu.style.left = Math.min(e.clientX, window.innerWidth - 200) + 'px';
+  ctxMenu.classList.add('open');
+}
+function closeContextMenu() { ctxMenu.classList.remove('open'); state.ctxId = null; }
+document.addEventListener('click', (e) => { if (!ctxMenu.contains(e.target)) closeContextMenu(); });
+ctxMenu.addEventListener('click', async (e) => {
+  const item = e.target.closest('.ctx-item');
+  if (!item || !state.ctxId) return;
+  const action = item.dataset.action;
+  const p = state.projects.find(x => x.id === state.ctxId);
+  if (!p) return;
+  if (action === 'open') { await Puthi.setActiveProject(p.id); location.href = 'editor.html'; }
+  else if (action === 'data') { await Puthi.setActiveProject(p.id); location.href = 'data.html'; }
+  else if (action === 'active') { await Puthi.setActiveProject(p.id); Puthi.toast(`"${p.name}" set as active`, { type: 'success' }); await refresh(); }
+  else if (action === 'export') await exportProject(p);
+  else if (action === 'duplicate') await duplicateProject(p);
+  else if (action === 'delete') {
+    if (confirm(`Delete project "${p.name}"? This cannot be undone.`)) {
+      await Puthi.deleteProject(p.id);
+      Puthi.toast('Project deleted');
+      await refresh();
+      if (state.drawerId === p.id) closeDrawer();
+    }
+  }
+  closeContextMenu();
+});
+
+async function exportProject(p) {
+  const folios = await Puthi.listFolios(p.id);
+  const exportData = { version: 1, project: { ...p }, folios: [] };
+  ['folioCount','regionCount','savedCount','firstFolio','allFolios'].forEach(k => delete exportData.project[k]);
+  for (const f of folios) {
+    const data = { ...f };
+    if (f.imageBlob) { data.imageDataUrl = await Puthi.blobToDataURL(f.imageBlob); delete data.imageBlob; }
+    exportData.folios.push(data);
+  }
+  const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (p.name || 'project').replace(/\s+/g, '_') + '.puthi.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  Puthi.toast('Project exported', { type: 'success' });
+}
+
+async function duplicateProject(p) {
+  const folios = await Puthi.listFolios(p.id);
+  const newP = { ...p, id: undefined, name: p.name + ' (copy)', created: undefined };
+  ['folioCount','regionCount','savedCount','firstFolio','allFolios'].forEach(k => delete newP[k]);
+  const saved = await Puthi.saveProject(newP);
+  for (const f of folios) {
+    const nf = { ...f, id: undefined, projectId: saved.id };
+    await Puthi.saveFolio(nf);
+  }
+  Puthi.toast('Project duplicated', { type: 'success' });
+  await refresh();
+}
+
+document.getElementById('importBtn').addEventListener('click', () => {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.json,.puthi';
+  inp.onchange = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      const proj = data.project || data;
+      proj.id = undefined;
+      ['folioCount','regionCount','savedCount','firstFolio','allFolios'].forEach(k => delete proj[k]);
+      const saved = await Puthi.saveProject(proj);
+      if (data.folios && Array.isArray(data.folios)) {
+        for (const f of data.folios) {
+          const nf = { ...f, id: undefined, projectId: saved.id };
+          if (nf.imageDataUrl) {
+            const r = await fetch(nf.imageDataUrl);
+            nf.imageBlob = await r.blob();
+            delete nf.imageDataUrl;
+          }
+          await Puthi.saveFolio(nf);
+        }
+      }
+      Puthi.toast('Project imported', { type: 'success' });
+      await refresh();
+    } catch (err) {
+      Puthi.toast('Import failed: ' + err.message, { type: 'error' });
+    }
+  };
+  inp.click();
+});
+
+function openNewModal() {
+  document.getElementById('newModal').classList.add('open');
+  document.getElementById('nTitle').focus();
+  state.pendingFiles = [];
+  renderPendingFiles();
+  ['nTitle','nDate','nRepo','nOrigin','nNotes'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('nScript').selectedIndex = 0;
+}
+function closeNewModal() { document.getElementById('newModal').classList.remove('open'); }
+document.getElementById('newBtn').addEventListener('click', openNewModal);
+document.getElementById('newClose').addEventListener('click', closeNewModal);
+document.getElementById('newCancel').addEventListener('click', closeNewModal);
+document.getElementById('newModal').addEventListener('click', (e) => { if (e.target.id === 'newModal') closeNewModal(); });
+
+const uploadZone = document.getElementById('newUpload');
+const fileInput = document.getElementById('newFiles');
+uploadZone.addEventListener('click', () => fileInput.click());
+['dragover', 'dragenter'].forEach(ev => uploadZone.addEventListener(ev, (e) => { e.preventDefault(); uploadZone.classList.add('dragging'); }));
+['dragleave', 'drop'].forEach(ev => uploadZone.addEventListener(ev, () => uploadZone.classList.remove('dragging')));
+uploadZone.addEventListener('drop', (e) => { e.preventDefault(); addPendingFiles(e.dataTransfer.files); });
+fileInput.addEventListener('change', (e) => addPendingFiles(e.target.files));
+
+function addPendingFiles(fl) { Array.from(fl).forEach(f => state.pendingFiles.push(f)); renderPendingFiles(); }
+function renderPendingFiles() {
+  const list = document.getElementById('newFilesList');
+  if (!state.pendingFiles.length) { list.innerHTML = ''; return; }
+  list.innerHTML = state.pendingFiles.map((f, i) => `<span class="file-pill"><span>${escapeHtml(f.name)}</span><button data-i="${i}" aria-label="Remove">×</button></span>`).join('');
+  list.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { state.pendingFiles.splice(+b.dataset.i, 1); renderPendingFiles(); }));
+}
+
+document.getElementById('newCreate').addEventListener('click', async () => {
+  const title = document.getElementById('nTitle').value.trim();
+  if (!title) { Puthi.toast('Title is required', { type: 'error' }); document.getElementById('nTitle').focus(); return; }
+  const scriptKey = document.getElementById('nScript').value;
+  const scriptLabel = state.scripts.find(s => s.key === scriptKey)?.label || scriptKey;
+  const proj = await Puthi.saveProject({
+    name: title, script: scriptLabel,
+    date: document.getElementById('nDate').value,
+    repo: document.getElementById('nRepo').value,
+    origin: document.getElementById('nOrigin').value,
+    notes: document.getElementById('nNotes').value
+  });
+  if (state.pendingFiles.length) await Puthi.addFolios(proj.id, state.pendingFiles);
+  await Puthi.setActiveProject(proj.id);
+  closeNewModal();
+  Puthi.toast(`Created "${title}"`, { type: 'success' });
+  await refresh();
+});
+
+document.getElementById('searchIn').addEventListener('input', renderGrid);
+document.getElementById('sortBy').addEventListener('change', renderGrid);
+
+const params = new URLSearchParams(location.search);
+if (params.get('new')) setTimeout(openNewModal, 100);
+if (params.get('import')) setTimeout(() => document.getElementById('importBtn').click(), 100);
+
+Puthi.on('project:saved', refresh);
+Puthi.on('project:deleted', refresh);
+Puthi.on('project:active', refresh);
+Puthi.on('folio:saved', refresh);
+
+refresh();
+</script>
+</body>
+</html>
